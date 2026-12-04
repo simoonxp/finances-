@@ -1,3 +1,4 @@
+const APP_VERSION = '22';
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
@@ -30,10 +31,12 @@ const categoryMeta = {
   moradia: { label: 'Moradia', icon: 'home', color: '#262626' },
   mercado: { label: 'Mercado', icon: 'cart', color: '#202020' },
   delivery: { label: 'Delivery', icon: 'bag', color: '#222222' },
-  transporte: { label: 'Transporte', icon: 'car', color: '#2d2d2d' },
+  transporte: { label: 'Transporte (trabalho)', icon: 'car', color: '#2d2d2d' },
+  locomocao: { label: 'Locomoção', icon: 'car', color: '#2a2a2a' },
   lazer: { label: 'Lazer', icon: 'coffee', color: '#242424' },
   pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929' },
-  outros: { label: 'Outros', icon: 'tag', color: '#202020' }
+  outros: { label: 'Outros', icon: 'tag', color: '#202020' },
+  ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626' }
 };
 
 const monthNames = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -294,7 +297,7 @@ function renderLogin() {
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
     <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
     <p class="eyebrow">orçamento a dois</p><h1 id="login-title">${chosen ? 'Digite a senha' : 'Quem está entrando?'}</h1>
-    <p class="profile-intro">${chosen ? 'Informe a sua senha para continuar.' : 'Escolha o seu perfil. Só as duas contas do casal têm acesso.'}</p>
+    <p class="profile-intro">${chosen ? 'Informe a sua senha para continuar.' : 'Escolha o seu perfil. Só as duas contas do casal têm acesso.'}</p><p class="helper-note" style="margin:-10px 0 16px">versão ${APP_VERSION}</p>
     ${body}</section></main>`;
   document.querySelector('#login-error').textContent = loginError;
   document.querySelectorAll('[data-login-profile]').forEach((button) => button.addEventListener('click', () => {
@@ -614,9 +617,15 @@ function monthDeposited() {
   return (state.deposits || []).filter((dep) => String(dep.date).startsWith(selectedMonth) && ['reserva', 'investimento'].includes(dep.bucket) && Number(dep.amount) > 0).reduce((sum, dep) => sum + Number(dep.amount), 0);
 }
 
+// Transporte de trabalho não entra nos gastos do casal.
+const NON_EXPENSE_CATEGORIES = ['transporte'];
+function countsAsExpense(tx) { return !NON_EXPENSE_CATEGORIES.includes(tx.category); }
+
 function monthExpenses() {
-  return monthTransactions().reduce((sum, tx) => sum + Number(tx.amount), 0);
+  return monthTransactions().filter(countsAsExpense).reduce((sum, tx) => sum + Number(tx.amount), 0);
 }
+
+function monthAvailable() { return monthIncome() - monthExpenses() - monthDeposited(); }
 
 function isPersonalTransaction(tx) {
   return tx.type === 'pessoal' || tx.category === 'pessoal';
@@ -664,7 +673,7 @@ function renderShell(content) {
           <button class="icon-button" data-action="import" aria-label="Importar backup">${icons.upload}</button>
         </div>
       </header>
-      <div class="identity-strip"><span class="identity-person"><span class="avatar">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span></span></div>
+      <div class="identity-strip"><span class="identity-person"><span class="avatar">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="version-chip" title="Versão do site">v${APP_VERSION}</span><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span></span></div>
       <main class="page">${emptyNotice()}${content}</main>
       <nav class="tabbar" aria-label="Navegação principal">
         ${tabs.map(([id, icon, label]) => `<button class="tab ${activeView === id ? 'active' : ''}" data-view="${id}">${icon}<span>${label}</span></button>`).join('')}
@@ -733,7 +742,7 @@ function renderOverview() {
   const deposited = monthDeposited();
   const available = income - expenses - deposited;
   const usedPercent = income ? Math.min(100, Math.round((expenses / income) * 100)) : 0;
-  const txs = monthTransactions();
+  const txs = monthTransactions().filter(countsAsExpense);
   const categoryTotals = Object.keys(categoryMeta).map((key) => ({ key, value: txs.filter((tx) => tx.category === key).reduce((sum, tx) => sum + Number(tx.amount), 0) })).filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
   const fixed = txs.filter((tx) => tx.type === 'fixo').reduce((sum, tx) => sum + Number(tx.amount), 0);
   const variable = txs.filter((tx) => tx.type === 'variavel').reduce((sum, tx) => sum + Number(tx.amount), 0);
@@ -746,7 +755,7 @@ function renderOverview() {
     <section class="hero-card">
       <div class="hero-copy">
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
-        <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
+        <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
       <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value">${compactMoney(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value">${compactMoney(expenses)}</span></div><div class="mini-stat"><span class="mini-stat-label">Separado</span><span class="mini-stat-value">${compactMoney(deposited)}</span></div></div></div>
     </section>
@@ -871,7 +880,7 @@ function renderPersonal() {
 
 function transactionItem(tx) {
   const meta = categoryMeta[tx.category] || categoryMeta.outros;
-  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span></div></div><span class="transaction-amount">${money(tx.amount)}</span><button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button></div>`;
+  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span>${countsAsExpense(tx) ? '' : '<span>•</span><span>não entra nos gastos</span>'}</div></div><span class="transaction-amount">${money(tx.amount)}</span><button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button></div>`;
 }
 
 function defaultDateForMonth() {
@@ -890,7 +899,7 @@ function renderTransactionForm(editing) {
     <form id="transaction-form">
       <div class="field"><label for="description">O que foi?</label><input id="description" name="description" value="${editing ? escapeHtml(editing.description) : ''}" placeholder="Ex.: feira do mês" required /></div>
       <div class="form-row"><div class="field"><label for="amount">Valor</label><input id="amount" name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" value="${editing ? editing.amount : ''}" placeholder="0,00" required /></div><div class="field"><label for="date">Data</label><input id="date" name="date" type="date" value="${editing?.date || defaultDateForMonth()}" required /></div></div>
-      <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
+      <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste' || category === 'ajuste').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="field"><label for="person">Responsável</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
       <p class="helper-note" id="person-note">${personal ? `Gasto pessoal vinculado a ${personLabel(person)}.` : 'Você pode marcar contas compartilhadas como Dos dois.'}</p>
       <button class="form-submit" type="submit">${editing ? 'Salvar alterações' : 'Salvar lançamento'}</button>
@@ -985,6 +994,7 @@ function handleAction(action) {
     activeView = 'planning'; render(); document.querySelector('#description')?.focus(); return;
   }
   if (action === 'add-salary') { openSalaryModal(); return; }
+  if (action === 'edit-balance') { openBalanceModal(); return; }
   if (action === 'edit-payments') { openPaymentsModal(); return; }
   if (action === 'edit-goals') { openGoalModal(); return; }
   if (action === 'cancel-edit') { editingTransactionId = null; render(); return; }
@@ -1114,6 +1124,52 @@ function syncSalaryDescription(modal) {
   field.hidden = !isOther;
   field.style.display = isOther ? 'grid' : 'none';
   input.disabled = !isOther;
+}
+
+function applyBalanceAdjustment(target) {
+  if (!activePerson || !Number.isFinite(target)) return false;
+  const diff = Math.round((target - monthAvailable()) * 100) / 100;
+  if (diff === 0) { showToast('O valor já está igual ao do sistema.'); return true; }
+  const date = defaultDateForMonth();
+  if (diff > 0) {
+    state.incomes.push({ id: newRecordId('income-adjust'), description: 'Ajuste de saldo', amount: diff, date, person: 'compartilhado', createdBy: activePerson, kind: 'adjustment' });
+  } else {
+    state.transactions.push({ id: newRecordId('tx-adjust'), description: 'Ajuste de saldo (baixa)', amount: -diff, category: 'ajuste', person: 'compartilhado', date, type: 'variavel', createdBy: activePerson });
+  }
+  persist(); render();
+  showToast(diff > 0 ? `Entrada de ajuste de ${money(diff)} registrada.` : `Baixa de ajuste de ${money(-diff)} registrada.`);
+  return true;
+}
+
+function openBalanceModal() {
+  if (!activePerson) return;
+  const current = Math.round(monthAvailable() * 100) / 100;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="balance-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="balance-title">Editar valor atual</h2><p class="panel-kicker">o site mostra ${money(current)} livre em ${monthTitle(selectedMonth)}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="balance-form">
+      <div class="field"><label for="balance-value">Quanto você tem de verdade?</label><input id="balance-value" name="value" type="number" inputmode="decimal" step="0.01" value="${current.toFixed(2)}" required /></div>
+      <p class="helper-note" id="balance-preview"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Ajustar</button></div>
+    </form>
+  </section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  const input = backdrop.querySelector('#balance-value');
+  const preview = backdrop.querySelector('#balance-preview');
+  const update = () => {
+    const diff = Math.round((Number(input.value) - current) * 100) / 100;
+    preview.textContent = !Number.isFinite(diff) || input.value === '' ? '' : diff === 0 ? 'Sem diferença.' : diff > 0 ? `Diferença de +${money(diff)}: entra como entrada de ajuste.` : `Diferença de -${money(-diff)}: entra como baixa de ajuste (categoria Ajuste).`;
+  };
+  input.addEventListener('input', update); update();
+  backdrop.querySelector('#balance-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (applyBalanceAdjustment(Number(input.value))) close();
+  });
+  input.focus(); input.select();
 }
 
 function openSalaryModal() {

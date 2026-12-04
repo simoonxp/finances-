@@ -377,3 +377,6 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; opacity: 0; }
 .profile-option .link-button { margin-left: auto; }
+
+.version-chip { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-family: 'DM Mono', monospace; font-size: 10px; }
+.identity-side { display: inline-flex; align-items: center; gap: 8px; }
