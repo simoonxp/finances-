@@ -1,6 +1,7 @@
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
+  bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7V5.5A2.5 2.5 0 0 0 17.5 3H5a3 3 0 0 0 0 6h15v9.5a2.5 2.5 0 0 1-2.5 2.5H5a3 3 0 0 1-3-3V6"/><path d="M16 14h.01"/></svg>',
   trend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 9 11l4 4 8-8"/><path d="M15 7h6v6"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="17" rx="2"/><path d="M16 2.5v4M8 2.5v4M3 9.5h18"/></svg>',
@@ -28,6 +29,7 @@ const icons = {
 const categoryMeta = {
   moradia: { label: 'Moradia', icon: 'home', color: '#262626' },
   mercado: { label: 'Mercado', icon: 'cart', color: '#202020' },
+  delivery: { label: 'Delivery', icon: 'bag', color: '#222222' },
   transporte: { label: 'Transporte', icon: 'car', color: '#2d2d2d' },
   lazer: { label: 'Lazer', icon: 'coffee', color: '#242424' },
   pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929' },
@@ -889,7 +891,7 @@ function renderTransactionForm(editing) {
       <div class="field"><label for="description">O que foi?</label><input id="description" name="description" value="${editing ? escapeHtml(editing.description) : ''}" placeholder="Ex.: feira do mês" required /></div>
       <div class="form-row"><div class="field"><label for="amount">Valor</label><input id="amount" name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" value="${editing ? editing.amount : ''}" placeholder="0,00" required /></div><div class="field"><label for="date">Data</label><input id="date" name="date" type="date" value="${editing?.date || defaultDateForMonth()}" required /></div></div>
       <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
-      <div class="field"><label for="person">Quem assumiu?</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
+      <div class="field"><label for="person">Responsável</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
       <p class="helper-note" id="person-note">${personal ? `Gasto pessoal vinculado a ${personLabel(person)}.` : 'Você pode marcar contas compartilhadas como Dos dois.'}</p>
       <button class="form-submit" type="submit">${editing ? 'Salvar alterações' : 'Salvar lançamento'}</button>
       ${editing ? '<button class="secondary-button" type="button" data-action="cancel-edit" style="width:100%;margin-top:8px">Cancelar edição</button>' : ''}
