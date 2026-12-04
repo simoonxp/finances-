@@ -247,7 +247,7 @@ function authMessage(error) {
   const text = String(error && error.message || '').toLowerCase();
   if (text.includes('invalid login') || text.includes('invalid credentials')) return 'E-mail ou senha incorretos.';
   if (text.includes('rate') || text.includes('too many')) return 'Muitas tentativas. Espere um pouco e tente de novo.';
-  if (text.includes('fetch') || text.includes('network')) return 'Sem conexão. Verifique a internet e tente de novo.';
+  if (text.includes('fetch') || text.includes('network')) return 'Erro no banco de dados. Tente de novo em instantes.';
   return 'Não foi possível entrar. Tente de novo.';
 }
 
