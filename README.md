@@ -5,7 +5,7 @@
 (O acesso é restrito: só entram as duas contas cadastradas.)
 
 Orçamento a dois, em português, com tema preto e branco e layout pensado para iPhone.
-Duas pessoas entram com e-mail e senha e veem o mesmo orçamento no computador e no celular,
+Duas pessoas entram escolhendo o perfil e digitando só a senha e veem o mesmo orçamento no computador e no celular,
 com atualização ao vivo, aba **Pessoas** (quem está conectado, última entrada e registro de atividades)
 aba de reserva e investimento (lançada à mão) e backup em JSON.
 

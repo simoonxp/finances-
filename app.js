@@ -262,31 +262,54 @@ function resetLocalData() {
 
 function authMessage(error) {
   const text = String(error && error.message || '').toLowerCase();
-  if (text.includes('invalid login') || text.includes('invalid credentials')) return 'E-mail ou senha incorretos.';
+  if (text.includes('invalid login') || text.includes('invalid credentials')) return 'Senha incorreta. Confira e tente de novo.';
   if (text.includes('rate') || text.includes('too many')) return 'Muitas tentativas. Espere um pouco e tente de novo.';
   if (text.includes('fetch') || text.includes('network')) return 'Erro no banco de dados. Tente de novo em instantes.';
   return 'Não foi possível entrar. Tente de novo.';
 }
 
+const PROFILE_KEY = 'casal-financas-profile';
+let loginProfile = null;
+try { const saved = localStorage.getItem(PROFILE_KEY); if (saved && Object.hasOwn(peopleNames, saved)) loginProfile = saved; } catch { /* opcional */ }
+
+function profileEmail(person) {
+  const email = window.CASAL_CONFIG && window.CASAL_CONFIG.profiles && window.CASAL_CONFIG.profiles[person];
+  return typeof email === 'string' ? email : '';
+}
+
 function renderLogin() {
-  document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
-    <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
-    <p class="eyebrow">orçamento a dois</p><h1 id="login-title">Entrar</h1>
-    <p class="profile-intro">Use o e-mail e a senha cadastrados para vocês dois.</p>
+  const chosen = loginProfile && profileEmail(loginProfile) ? loginProfile : null;
+  const body = chosen ? `
+    <div class="profile-option" style="cursor:default"><span class="profile-avatar">${personInitials(chosen)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(chosen))}</strong><small>Perfil escolhido</small></span><button class="link-button" type="button" id="login-switch">trocar</button></div>
     <form id="login-form" class="login-form">
-      <div class="field"><label for="login-email">E-mail</label><input id="login-email" name="email" type="email" autocomplete="username" required /></div>
+      <input class="visually-hidden" type="text" name="username" autocomplete="username" value="${escapeHtml(profileEmail(chosen))}" tabindex="-1" aria-hidden="true" readonly />
       <div class="field"><label for="login-password">Senha</label><input id="login-password" name="password" type="password" autocomplete="current-password" required /></div>
       <p class="form-error" id="login-error" role="alert"></p>
       <button class="form-submit" type="submit" id="login-submit">Entrar</button>
-    </form></section></main>`;
+    </form>` : `
+    <div class="profile-options">${Object.keys(peopleNames).filter((person) => profileEmail(person)).map((person) => `<button class="profile-option" type="button" data-login-profile="${person}"><span class="profile-avatar">${personInitials(person)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(person))}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
+    <p class="form-error" id="login-error" role="alert"></p>`;
+  document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
+    <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
+    <p class="eyebrow">orçamento a dois</p><h1 id="login-title">${chosen ? 'Digite a senha' : 'Quem está entrando?'}</h1>
+    <p class="profile-intro">${chosen ? 'Informe a sua senha para continuar.' : 'Escolha o seu perfil. Só as duas contas do casal têm acesso.'}</p>
+    ${body}</section></main>`;
   document.querySelector('#login-error').textContent = loginError;
-  document.querySelector('#login-form').addEventListener('submit', async (event) => {
+  document.querySelectorAll('[data-login-profile]').forEach((button) => button.addEventListener('click', () => {
+    loginProfile = button.dataset.loginProfile; loginError = '';
+    try { localStorage.setItem(PROFILE_KEY, loginProfile); } catch { /* opcional */ }
+    render();
+    document.querySelector('#login-password')?.focus();
+  }));
+  document.querySelector('#login-switch')?.addEventListener('click', () => { loginProfile = null; loginError = ''; try { localStorage.removeItem(PROFILE_KEY); } catch { /* opcional */ } render(); });
+  const loginForm = document.querySelector('#login-form');
+  if (!loginForm) return;
+  loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const form = event.currentTarget;
-    const button = form.querySelector('#login-submit');
+    const button = loginForm.querySelector('#login-submit');
     button.disabled = true; loginError = '';
     try {
-      const { data, error } = await sb.auth.signInWithPassword({ email: form.querySelector('#login-email').value.trim(), password: form.querySelector('#login-password').value });
+      const { data, error } = await sb.auth.signInWithPassword({ email: profileEmail(chosen), password: loginForm.querySelector('#login-password').value });
       if (error) throw error;
       session = data.session; gate = 'checking'; render(); await enterApp();
     } catch (error) {
