@@ -584,6 +584,11 @@ function monthIncome() {
   return state.incomes.filter((income) => income.date.startsWith(selectedMonth)).reduce((sum, income) => sum + Number(income.amount), 0);
 }
 
+// Valores já separados para reserva e investimento no mês: saem do saldo livre.
+function monthDeposited() {
+  return (state.deposits || []).filter((dep) => String(dep.date).startsWith(selectedMonth) && ['reserva', 'investimento'].includes(dep.bucket) && Number(dep.amount) > 0).reduce((sum, dep) => sum + Number(dep.amount), 0);
+}
+
 function monthExpenses() {
   return monthTransactions().reduce((sum, tx) => sum + Number(tx.amount), 0);
 }
@@ -700,14 +705,14 @@ function renderMonthHeader(title = 'Visão do mês') {
 function renderOverview() {
   const income = monthIncome();
   const expenses = monthExpenses();
-  const available = income - expenses;
+  const deposited = monthDeposited();
+  const available = income - expenses - deposited;
   const usedPercent = income ? Math.min(100, Math.round((expenses / income) * 100)) : 0;
   const txs = monthTransactions();
   const categoryTotals = Object.keys(categoryMeta).map((key) => ({ key, value: txs.filter((tx) => tx.category === key).reduce((sum, tx) => sum + Number(tx.amount), 0) })).filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
   const fixed = txs.filter((tx) => tx.type === 'fixo').reduce((sum, tx) => sum + Number(tx.amount), 0);
   const variable = txs.filter((tx) => tx.type === 'variavel').reduce((sum, tx) => sum + Number(tx.amount), 0);
   const personal = txs.filter(isPersonalTransaction).reduce((sum, tx) => sum + Number(tx.amount), 0);
-  const reserve = Math.max(0, Math.round(available * 0.2));
   const people = ['ele', 'ela'].map((person) => ({ person, value: personalTransactions(person).reduce((sum, tx) => sum + Number(tx.amount), 0) }));
   const maxCategory = Math.max(...categoryTotals.map((item) => item.value), 1);
 
@@ -718,13 +723,13 @@ function renderOverview() {
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
-      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value">${compactMoney(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value">${compactMoney(expenses)}</span></div></div></div>
+      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value">${compactMoney(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value">${compactMoney(expenses)}</span></div><div class="mini-stat"><span class="mini-stat-label">Separado</span><span class="mini-stat-value">${compactMoney(deposited)}</span></div></div></div>
     </section>
     <section class="metric-grid">
       ${metricCard('Contas fixas', fixed, 'recorrentes no mês', 'home', '#242424')}
       ${metricCard('Variáveis', variable, 'mercado, lazer e mais', 'trend', '#202020')}
       ${metricCard('Pessoais', personal, 'limites individuais', 'heart', '#292929')}
-      ${metricCard('Para reservar', reserve, 'sugestão de 20%', 'target', '#262626')}
+      ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#262626')}
     </section>
     <div class="section-grid">
       <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2><p class="panel-kicker">os maiores pedaços do orçamento</p></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill ${index === 1 ? 'sage' : index === 2 ? 'yellow' : ''}" style="width:${Math.round((item.value / maxCategory) * 100)}%"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
@@ -770,7 +775,7 @@ function renderReserves() {
       <form id="deposit-form">
         <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os dois (reserva e investimento)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
         <div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div>
-        <p class="helper-note">Em “Os dois”, o valor informado é adicionado a cada um: R$ 100 vira R$ 100 na reserva e R$ 100 no investimento.</p>
+        <p class="helper-note">Em “Os dois”, o valor informado é adicionado a cada um: R$ 100 vira R$ 100 na reserva e R$ 100 no investimento. Antes de salvar, o site pede a sua confirmação, e o valor é descontado do saldo livre da Visão geral (no mês da data escolhida).</p>
         <button class="form-submit" type="submit">Adicionar</button>
       </form></section>
     <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2><p class="panel-kicker">os últimos 30 lançamentos</p></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado ainda. Tudo começa em zero.</p>'}</div></section>
@@ -785,8 +790,12 @@ function addDeposit(formData) {
   const date = formData.get('date');
   if (!(bucket === 'ambos' || BUCKETS.some((item) => item[0] === bucket)) || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date)) { showToast('Confira o destino, o valor e a data.'); return false; }
   const targets = bucket === 'ambos' ? BUCKETS.map((item) => item[0]) : [bucket];
-  state.deposits = [...(state.deposits || []), ...targets.map((key) => ({ id: newRecordId('dep'), bucket: key, amount, date, description: bucketLabel(key), createdBy: activePerson }))];
-  persist(); render(); showToast(bucket === 'ambos' ? `${money(amount)} adicionado à reserva e ao investimento.` : `Valor adicionado: ${bucketLabel(bucket)}.`);
+  const total = amount * targets.length;
+  const lines = targets.map((key) => `${bucketLabel(key)}: ${money(amount)}`).join(' · ');
+  askConfirm(`Confirmar ${money(total)}?`, 'Confirmar e descontar', () => {
+    state.deposits = [...(state.deposits || []), ...targets.map((key) => ({ id: newRecordId('dep'), bucket: key, amount, date, description: bucketLabel(key), createdBy: activePerson }))];
+    persist(); render(); showToast(`${money(total)} descontado do saldo livre.`);
+  }, `${lines}. Esse valor sai do saldo livre de ${monthTitle(date.slice(0, 7))}.`);
   return true;
 }
 
@@ -794,8 +803,8 @@ function deleteDeposit(id) {
   const dep = (state.deposits || []).find((item) => item.id === id);
   if (!dep) return;
   askConfirm(`Remover ${money(dep.amount)} de ${bucketLabel(dep.bucket)}?`, 'Remover', () => {
-    state.deposits = state.deposits.filter((item) => item.id !== id); persist(); render(); showToast('Valor removido.');
-  });
+    state.deposits = state.deposits.filter((item) => item.id !== id); persist(); render(); showToast('Valor removido e devolvido ao saldo livre.');
+  }, 'O valor volta para o saldo livre do mês.');
 }
 
 function metricCard(label, value, detail, icon, bg, exact = false) {
