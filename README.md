@@ -1,6 +1,6 @@
 # Casal Finanças
 
-**Site: https://finances-5bk.pages.dev**
+**Site: https://casal-financas-cwc.pages.dev**
 
 (O acesso é restrito: só entram as duas contas cadastradas.)
 
