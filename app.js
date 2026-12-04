@@ -761,22 +761,18 @@ function renderRule503020(income, txs) {
   return `<section class="panel rule-panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Regra 50 · 30 · 20</h2><p class="panel-kicker">metade para o essencial, 30% para desejos, 20% para o futuro</p></div></div><div class="rule-list">${body}</div></section>`;
 }
 
-const RESERVE_PCT = 10;
 const BUCKETS = [['reserva', 'Reserva'], ['investimento', 'Investimento']];
 
-function reserveOf(amount) { return Math.max(0, Number(amount) || 0) * RESERVE_PCT / 100; }
 function bucketLabel(key) { return (BUCKETS.find((item) => item[0] === key) || [key, 'Reserva'])[1]; }
 
-// Total de cada destino: 10% de cada entrada (automático) + valores adicionados à mão.
+// Tudo manual: o total de cada destino é a soma dos valores adicionados.
 function bucketTotals(monthKey) {
-  const inMonth = (date) => !monthKey || String(date).startsWith(monthKey);
-  const auto = state.incomes.filter((income) => inMonth(income.date)).reduce((sum, income) => sum + reserveOf(income.amount), 0);
-  const manual = { reserva: 0, investimento: 0 };
-  for (const dep of state.deposits || []) if (inMonth(dep.date) && Object.hasOwn(manual, dep.bucket) && Number(dep.amount) > 0) manual[dep.bucket] += Number(dep.amount);
-  return {
-    reserva: { auto, manual: manual.reserva, total: auto + manual.reserva },
-    investimento: { auto, manual: manual.investimento, total: auto + manual.investimento }
-  };
+  const totals = { reserva: 0, investimento: 0 };
+  for (const dep of state.deposits || []) {
+    if (monthKey && !String(dep.date).startsWith(monthKey)) continue;
+    if (Object.hasOwn(totals, dep.bucket) && Number(dep.amount) > 0) totals[dep.bucket] += Number(dep.amount);
+  }
+  return totals;
 }
 
 function localIsoDate() { return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`; }
@@ -784,30 +780,26 @@ function localIsoDate() { return `${today.getFullYear()}-${String(today.getMonth
 function renderReserves() {
   const all = bucketTotals(null);
   const month = bucketTotals(selectedMonth);
-  const entries = state.incomes.filter((income) => income.date.startsWith(selectedMonth) && Number(income.amount) > 0).slice().sort((a, b) => b.date.localeCompare(a.date));
   const deposits = (state.deposits || []).filter((dep) => Object.hasOwn(all, dep.bucket) && Number(dep.amount) > 0).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
-  const monthKeys = new Set([...state.incomes.map((income) => income.date.slice(0, 7)), ...(state.deposits || []).map((dep) => String(dep.date).slice(0, 7))]);
-  const months = [...monthKeys].filter((key) => /^\d{4}-\d{2}$/.test(key)).sort((a, b) => b.localeCompare(a)).slice(0, 12).map((key) => [key, bucketTotals(key)]).filter(([, t]) => t.reserva.total > 0 || t.investimento.total > 0);
+  const monthKeys = new Set((state.deposits || []).map((dep) => String(dep.date).slice(0, 7)));
+  const months = [...monthKeys].filter((key) => /^\d{4}-\d{2}$/.test(key)).sort((a, b) => b.localeCompare(a)).slice(0, 12).map((key) => [key, bucketTotals(key)]).filter(([, t]) => t.reserva > 0 || t.investimento > 0);
   const monthLabel = (key) => { const [year, mm] = key.split('-'); return `${monthNames[Number(mm) - 1]} de ${year}`; };
-  const detail = (t) => `${money(t.auto)} automático + ${money(t.manual)} adicionado`;
-  const entryRows = entries.map((income) => `<div class="salary-row"><div><strong>${escapeHtml(income.description)}</strong><small>${personLabel(income.person)} · ${salaryDateLabel(income)} · entrou ${money(income.amount)}</small></div><span class="salary-value">Reserva ${money(reserveOf(income.amount))}<small>Invest. ${money(reserveOf(income.amount))}</small></span></div>`).join('');
   const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${escapeHtml(dep.description || bucketLabel(dep.bucket))}</strong><small>${bucketLabel(dep.bucket)} · ${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value">${money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
   return `<div class="view">${renderMonthHeader('Reserva e investimento')}
     <section class="metric-grid">
-      ${metricCard('Reserva', all.reserva.total, detail(all.reserva), 'wallet', '#262626', true)}
-      ${metricCard('Investimento', all.investimento.total, detail(all.investimento), 'trend', '#242424', true)}
-      ${metricCard('Reserva no mês', month.reserva.total, detail(month.reserva), 'target', '#292929', true)}
-      ${metricCard('Invest. no mês', month.investimento.total, detail(month.investimento), 'trend', '#202020', true)}
+      ${metricCard('Reserva', all.reserva, 'total guardado', 'wallet', '#262626', true)}
+      ${metricCard('Investimento', all.investimento, 'total investido', 'trend', '#242424', true)}
+      ${metricCard('Reserva no mês', month.reserva, 'adicionado neste mês', 'target', '#292929', true)}
+      ${metricCard('Invest. no mês', month.investimento, 'adicionado neste mês', 'trend', '#202020', true)}
     </section>
-    <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2><p class="panel-kicker">some um valor à reserva ou ao investimento</p></div>${icons.plus}</div>
+    <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2><p class="panel-kicker">tudo aqui é lançado à mão</p></div>${icons.plus}</div>
       <form id="deposit-form">
         <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
         <div class="form-row"><div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div><div class="field"><label for="dep-note">Descrição (opcional)</label><input id="dep-note" name="note" type="text" maxlength="120" placeholder="ex.: 13º, rendimento" /></div></div>
         <button class="form-submit" type="submit">Adicionar</button>
       </form></section>
-    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Entradas deste mês</h2><p class="panel-kicker">${RESERVE_PCT}% de cada entrada para a reserva e ${RESERVE_PCT}% para o investimento</p></div></div><div class="salary-list">${entryRows || '<p class="helper-note">Nenhuma entrada neste mês. Adicione um salário na Visão geral para calcular.</p>'}</div><p class="helper-note">O cálculo das entradas é automático. Começa em zero e só cresce com as entradas lançadas e com os valores que vocês adicionarem acima.</p></section>
-    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2><p class="panel-kicker">os últimos que vocês colocaram à mão</p></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nenhum valor adicionado ainda.</p>'}</div></section>
-    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2><p class="panel-kicker">total de cada destino (automático + adicionado)</p></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>reserva e investimento</small></div><span class="salary-value">Reserva ${money(t.reserva.total)}<small>Invest. ${money(t.investimento.total)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2><p class="panel-kicker">os últimos 30 lançamentos</p></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado ainda. Tudo começa em zero.</p>'}</div></section>
+    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2><p class="panel-kicker">quanto entrou em cada destino</p></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>reserva e investimento</small></div><span class="salary-value">Reserva ${money(t.reserva)}<small>Invest. ${money(t.investimento)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
   </div>`;
 }
 
