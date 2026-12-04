@@ -601,6 +601,7 @@ function renderShell(content) {
     ['overview', icons.overview, 'Visão geral'],
     ['transactions', icons.list, 'Lançamentos'],
     ['personal', icons.heart, 'Pessoal'],
+    ['reserves', icons.trend, 'Reservas'],
     ['planning', icons.sliders, 'Planejamento'],
     ['people', icons.users, 'Pessoas']
   ];
@@ -634,6 +635,7 @@ function render() {
   if (activeView === 'overview') renderShell(renderOverview());
   if (activeView === 'transactions') renderShell(renderTransactions());
   if (activeView === 'personal') renderShell(renderPersonal());
+  if (activeView === 'reserves') renderShell(renderReserves());
   if (activeView === 'planning') renderShell(renderPlanning());
   if (activeView === 'people') renderShell(renderPeople());
 }
@@ -740,6 +742,34 @@ function renderRule503020(income, txs) {
     return `<div class="rule-row"><div class="rule-head"><span class="rule-name">${row.name} <small>${row.pct}%</small></span><span class="rule-amount">${money(row.spent)} <small>de ${money(target)}</small></span></div><div class="progress-track"><div class="progress-fill ${over ? 'over' : ''}" style="width:${fill}%"></div></div><div class="rule-foot"><span>${row.hint} · ${share}% da renda</span><span class="rule-status${over ? ' over' : ''}">${status}</span></div></div>`;
   }).join('') : '<p class="helper-note">Adicione um salário neste mês para ver a divisão 50 / 30 / 20.</p>';
   return `<section class="panel rule-panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Regra 50 · 30 · 20</h2><p class="panel-kicker">metade para o essencial, 30% para desejos, 20% para o futuro</p></div></div><div class="rule-list">${body}</div></section>`;
+}
+
+const RESERVE_PCT = 10;
+
+function reserveOf(amount) { return Math.max(0, Number(amount) || 0) * RESERVE_PCT / 100; }
+
+function renderReserves() {
+  const entries = state.incomes.filter((income) => income.date.startsWith(selectedMonth)).slice().sort((a, b) => b.date.localeCompare(a.date));
+  const monthEach = entries.reduce((sum, income) => sum + reserveOf(income.amount), 0);
+  const allEach = state.incomes.reduce((sum, income) => sum + reserveOf(income.amount), 0);
+  const byMonth = new Map();
+  for (const income of state.incomes) {
+    const key = income.date.slice(0, 7);
+    byMonth.set(key, (byMonth.get(key) || 0) + reserveOf(income.amount));
+  }
+  const months = [...byMonth.entries()].filter(([, value]) => value > 0).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 12);
+  const monthLabel = (key) => { const [year, month] = key.split('-'); return `${monthNames[Number(month) - 1]} de ${year}`; };
+  const entryRows = entries.filter((income) => Number(income.amount) > 0).map((income) => `<div class="salary-row"><div><strong>${escapeHtml(income.description)}</strong><small>${personLabel(income.person)} · ${salaryDateLabel(income)} · entrou ${money(income.amount)}</small></div><span class="salary-value">Invest. ${money(reserveOf(income.amount))}<small>Poup. ${money(reserveOf(income.amount))}</small></span></div>`).join('');
+  return `<div class="view">${renderMonthHeader('Investimentos e poupança')}
+    <section class="metric-grid">
+      ${metricCard('Investimentos', monthEach, `${RESERVE_PCT}% das entradas do mês`, 'trend', '#242424')}
+      ${metricCard('Poupança', monthEach, `${RESERVE_PCT}% das entradas do mês`, 'target', '#262626')}
+      ${metricCard('Total investido', allEach, 'soma de todos os meses', 'trend', '#202020')}
+      ${metricCard('Total poupado', allEach, 'soma de todos os meses', 'wallet', '#292929')}
+    </section>
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Entradas deste mês</h2><p class="panel-kicker">${RESERVE_PCT}% de cada entrada para investir e ${RESERVE_PCT}% para a poupança</p></div></div><div class="salary-list">${entryRows || '<p class="helper-note">Nenhuma entrada neste mês. Adicione um salário na Visão geral para calcular.</p>'}</div><p class="helper-note">Cada entrada gera os dois valores ao lado: um para investimentos e outro para a poupança. O cálculo é automático a partir das entradas lançadas.</p></section>
+    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2><p class="panel-kicker">quanto foi separado em cada um</p></div></div><div class="salary-list">${months.length ? months.map(([key, value]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>investimentos e poupança, ${RESERVE_PCT}% cada</small></div><span class="salary-value">Invest. ${money(value)}<small>Poup. ${money(value)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há entradas lançadas.</p>'}</div></section>
+  </div>`;
 }
 
 function metricCard(label, value, detail, icon, bg) {

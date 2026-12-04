@@ -377,3 +377,5 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 .rule-status { white-space: nowrap; }
 .rule-status.over { color: #fff; font-weight: 600; }
 .progress-fill.over { background: repeating-linear-gradient(45deg, #fff 0 4px, #777 4px 8px); }
+
+.salary-value { text-align: right; }
