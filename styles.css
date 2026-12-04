@@ -397,3 +397,4 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 .recon-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .recon-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .recon-total { border-bottom: 0; border-top: 2px solid var(--ink); margin-top: 4px; padding-top: 12px; font-weight: 800; font-size: 15px; }
+.ghost-light svg { width: 17px; height: 17px; flex: 0 0 auto; }

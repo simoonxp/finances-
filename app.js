@@ -1,4 +1,4 @@
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
@@ -28,15 +28,15 @@ const icons = {
 };
 
 const categoryMeta = {
-  moradia: { label: 'Moradia', icon: 'home', color: '#262626' },
-  mercado: { label: 'Mercado', icon: 'cart', color: '#202020' },
-  delivery: { label: 'Delivery', icon: 'bag', color: '#222222' },
-  transporte: { label: 'Transporte (trabalho)', icon: 'car', color: '#2d2d2d' },
-  locomocao: { label: 'Locomoção', icon: 'car', color: '#2a2a2a' },
-  lazer: { label: 'Lazer', icon: 'coffee', color: '#242424' },
-  pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929' },
-  outros: { label: 'Outros', icon: 'tag', color: '#202020' },
-  ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626' }
+  moradia: { label: 'Moradia', icon: 'home', color: '#262626', accent: '#7aa2f7' },
+  mercado: { label: 'Mercado', icon: 'cart', color: '#202020', accent: '#7bd88f' },
+  delivery: { label: 'Delivery', icon: 'bag', color: '#222222', accent: '#f5a76b' },
+  transporte: { label: 'Transporte (trabalho)', icon: 'car', color: '#2d2d2d', accent: '#b8a1f5' },
+  locomocao: { label: 'Locomoção', icon: 'car', color: '#2a2a2a', accent: '#5cc8d7' },
+  lazer: { label: 'Lazer', icon: 'coffee', color: '#242424', accent: '#f2c14e' },
+  pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929', accent: '#f28fb1' },
+  outros: { label: 'Outros', icon: 'tag', color: '#202020', accent: '#a3a3a3' },
+  ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626', accent: '#9aa5b1' }
 };
 
 const monthNames = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -726,7 +726,8 @@ function personInitials(person) {
 
 function iconFor(category) {
   const meta = categoryMeta[category] || categoryMeta.outros;
-  return `<span class="category-icon" style="background:${meta.color}">${icons[meta.icon]}</span>`;
+  const accent = meta.accent || '#a3a3a3';
+  return `<span class="category-icon" style="background:${accent}26;color:${accent}">${icons[meta.icon]}</span>`;
 }
 
 function renderShell(content) {
@@ -858,7 +859,7 @@ function renderOverview() {
       ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#262626')}
     </section>
     <div class="section-grid">
-      <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2><p class="panel-kicker">os maiores pedaços do orçamento</p></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill ${index === 1 ? 'sage' : index === 2 ? 'yellow' : ''}" style="width:${Math.round((item.value / maxCategory) * 100)}%"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
+      <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2><p class="panel-kicker">os maiores pedaços do orçamento</p></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
       <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2><p class="panel-kicker">liberdade sem perder o combinado</p></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastos pessoais</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%"></span></div></div>`; }).join('')}</div></section>
         <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Próximos pagamentos</h2><p class="panel-kicker">para o mês seguir tranquilo</p></div><button class="link-button" data-action="edit-payments">Editar pagamentos</button></div><div class="payment-list">${state.payments.slice().sort((a, b) => a.day - b.day).slice(0, 3).map(paymentRow).join('')}</div></section></div>
     </div>
