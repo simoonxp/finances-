@@ -392,3 +392,8 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 .log-entry-main { min-width: 0; }
 .log-entry-text { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .log-entry-meta { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+
+.recon-panel { margin: 14px 0; }
+.recon-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.recon-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recon-total { border-bottom: 0; border-top: 2px solid var(--ink); margin-top: 4px; padding-top: 12px; font-weight: 800; font-size: 15px; }

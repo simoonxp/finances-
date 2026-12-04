@@ -1,4 +1,4 @@
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
@@ -676,17 +676,33 @@ function monthDeposited() {
 
 // Transporte de trabalho não entra nas estatísticas de gastos, mas sai do saldo atual.
 const NON_EXPENSE_CATEGORIES = ['transporte'];
-function countsAsExpense(tx) { return !NON_EXPENSE_CATEGORIES.includes(tx.category); }
+function isWorkTransport(tx) { return NON_EXPENSE_CATEGORIES.includes(tx.category); }
+function isAdjustmentTx(tx) { return tx.category === 'ajuste'; }
+function isAdjustmentIncome(income) { return income.kind === 'adjustment'; }
+function countsAsExpense(tx) { return !isWorkTransport(tx) && !isAdjustmentTx(tx); }
 
-function monthExpenses() {
-  return monthTransactions().filter(countsAsExpense).reduce((sum, tx) => sum + Number(tx.amount), 0);
+const toCents = (value) => Math.round(Number(value) * 100) / 100;
+
+// Todas as contas do mês num lugar só, em centavos, para a tela sempre fechar:
+// entrou − gastos − transporte de trabalho − reserva/investimento ± ajustes = livre.
+function monthTotals() {
+  const sum = (list, pick) => toCents(list.reduce((total, item) => total + Number(pick(item)), 0));
+  const incomes = state.incomes.filter((income) => income.date.startsWith(selectedMonth));
+  const txs = monthTransactions();
+  const income = sum(incomes.filter((item) => !isAdjustmentIncome(item)), (item) => item.amount);
+  const adjustUp = sum(incomes.filter(isAdjustmentIncome), (item) => item.amount);
+  const adjustDown = sum(txs.filter(isAdjustmentTx), (item) => item.amount);
+  const expenses = sum(txs.filter(countsAsExpense), (item) => item.amount);
+  const work = sum(txs.filter(isWorkTransport), (item) => item.amount);
+  const deposited = toCents(monthDeposited());
+  const adjustments = toCents(adjustUp - adjustDown);
+  const available = toCents(income + adjustments - expenses - work - deposited);
+  return { income, adjustUp, adjustDown, adjustments, expenses, work, deposited, available };
 }
 
-function monthWorkTransport() {
-  return monthTransactions().filter((tx) => !countsAsExpense(tx)).reduce((sum, tx) => sum + Number(tx.amount), 0);
-}
-
-function monthAvailable() { return monthIncome() - monthExpenses() - monthWorkTransport() - monthDeposited(); }
+function monthExpenses() { return monthTotals().expenses; }
+function monthWorkTransport() { return monthTotals().work; }
+function monthAvailable() { return monthTotals().available; }
 
 function isPersonalTransaction(tx) {
   return tx.type === 'pessoal' || tx.category === 'pessoal';
@@ -799,12 +815,23 @@ function renderMonthHeader(title = 'Visão do mês') {
   return `<div class="month-row"><div><p class="eyebrow">${title}</p><h1>${monthTitle(selectedMonth)}</h1></div><div class="month-switcher"><button class="icon-button" data-action="prev-month" aria-label="Mês anterior">${icons.chevronLeft}</button><span class="month-label">${selectedMonth === currentMonthKey ? 'mês atual' : 'consultando'}</span><button class="icon-button" data-action="next-month" aria-label="Próximo mês">${icons.chevronRight}</button></div></div>`;
 }
 
+function signedMoney(value) { return value === 0 ? money(0) : `${value > 0 ? '+' : '−'}${money(Math.abs(value))}`; }
+
+function renderReconciliation(t) {
+  const row = (label, value, strong = false) => `<div class="recon-row${strong ? ' recon-total' : ''}"><span>${label}</span><span class="recon-value">${value}</span></div>`;
+  return `<section class="panel recon-panel"><div class="panel-heading"><div><h2 class="panel-title">Conta fechada de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">o caminho do dinheiro, com centavos</p></div></div>
+    ${row('Entrou (salários e receitas)', money(t.income))}
+    ${row('− Gastos do mês', money(t.expenses))}
+    ${row('− Transporte de trabalho', money(t.work))}
+    ${row('− Reserva e investimento', money(t.deposited))}
+    ${row('± Ajustes de saldo', signedMoney(t.adjustments))}
+    ${row('= Livre agora', money(t.available), true)}
+    <p class="helper-note">Entrou − gastos − transporte de trabalho − reserva e investimento ± ajustes = livre. Os ajustes ficam separados para não misturar com o que entrou e saiu de verdade.</p></section>`;
+}
+
 function renderOverview() {
-  const income = monthIncome();
-  const expenses = monthExpenses();
-  const deposited = monthDeposited();
-  const workTransport = monthWorkTransport();
-  const available = income - expenses - workTransport - deposited;
+  const totals = monthTotals();
+  const { income, expenses, deposited, available } = totals;
   const usedPercent = income ? Math.min(100, Math.round((expenses / income) * 100)) : 0;
   const txs = monthTransactions().filter(countsAsExpense);
   const categoryTotals = Object.keys(categoryMeta).map((key) => ({ key, value: txs.filter((tx) => tx.category === key).reduce((sum, tx) => sum + Number(tx.amount), 0) })).filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
@@ -821,8 +848,9 @@ function renderOverview() {
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
-      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value">${compactMoney(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value">${compactMoney(expenses)}</span></div><div class="mini-stat"><span class="mini-stat-label">Separado</span><span class="mini-stat-value">${compactMoney(deposited)}</span></div><div class="mini-stat"><span class="mini-stat-label">Transporte trabalho</span><span class="mini-stat-value">${compactMoney(workTransport)}</span></div></div></div>
+      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value">${money(expenses)}</span></div></div></div>
     </section>
+    ${renderReconciliation(totals)}
     <section class="metric-grid">
       ${metricCard('Contas fixas', fixed, 'recorrentes no mês', 'home', '#242424')}
       ${metricCard('Variáveis', variable, 'mercado, lazer e mais', 'trend', '#202020')}
@@ -905,7 +933,7 @@ function deleteDeposit(id) {
   }, 'O valor volta para o saldo livre do mês.');
 }
 
-function metricCard(label, value, detail, icon, bg, exact = false) {
+function metricCard(label, value, detail, icon, bg, exact = true) {
   return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg};color:var(--ink)">${icons[icon]}</span></div><p class="metric-value">${exact ? money(value) : compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
 }
 
@@ -944,7 +972,7 @@ function renderPersonal() {
 
 function transactionItem(tx) {
   const meta = categoryMeta[tx.category] || categoryMeta.outros;
-  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span>${countsAsExpense(tx) ? '' : '<span>•</span><span>fora dos gastos, sai do saldo</span>'}</div></div><span class="transaction-amount">${money(tx.amount)}</span><button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button></div>`;
+  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span>${isWorkTransport(tx) ? '<span>•</span><span>fora dos gastos, sai do saldo</span>' : isAdjustmentTx(tx) ? '<span>•</span><span>ajuste de saldo</span>' : ''}</div></div><span class="transaction-amount">${money(tx.amount)}</span><button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button></div>`;
 }
 
 function defaultDateForMonth() {
