@@ -59,6 +59,7 @@ let channel = null;
 let channelKey = '';
 const remote = { incomes: new Map(), transactions: new Map(), payments: new Map(), goals: new Map() };
 let remoteLimits = null;
+const remoteDeposits = new Map();
 const overlay = new Map(); // "colecao/id" -> { value }
 const chains = new Map();
 const cloud = { loaded: false, pending: 0, error: '', stalled: false };
@@ -73,7 +74,7 @@ function readPrefMonth() {
 function savePrefMonth() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ selectedMonth })); } catch { /* preferência local opcional */ } }
 
 function emptyState() {
-  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [] };
+  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [], deposits: [] };
 }
 function limitNumber(value, fallback) { return value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : fallback; }
 function viewKey(col, id) { return `${col}/${id}`; }
@@ -92,6 +93,13 @@ function rebuildState() {
   }
   const lim = overlay.get('meta/limits')?.value || remoteLimits || {};
   next.limits = { ele: limitNumber(lim.ele, 800), ela: limitNumber(lim.ela, 800) };
+  const deposits = new Map(remoteDeposits);
+  for (const [key, entry] of overlay) {
+    if (!key.startsWith('meta/dep-')) continue;
+    const id = key.slice(5);
+    if (entry.value === null) deposits.delete(id); else deposits.set(id, entry.value);
+  }
+  next.deposits = [...deposits.values()].map((record) => ({ ...record }));
   state = next;
   lastView = snapshotView(state);
 }
@@ -100,6 +108,7 @@ function snapshotView(source) {
   const view = new Map();
   for (const col of COLLECTIONS) for (const rec of source[col]) view.set(viewKey(col, rec.id), JSON.stringify(rec));
   view.set('meta/limits', JSON.stringify({ ele: source.limits.ele, ela: source.limits.ela }));
+  for (const rec of source.deposits || []) view.set(`meta/${rec.id}`, JSON.stringify(rec));
   return view;
 }
 
@@ -118,7 +127,11 @@ function queueWrite(key, value) {
   task.then(() => {
     if (overlay.get(key) !== entry) return;
     overlay.delete(key);
-    if (collection === 'meta') remoteLimits = value;
+    if (collection === 'meta') {
+      if (id === 'limits') remoteLimits = value;
+      else if (value === null) remoteDeposits.delete(id);
+      else remoteDeposits.set(id, { ...cleanRecord(value), id });
+    }
     else if (value === null) remote[collection].delete(id);
     else remote[collection].set(id, { ...cleanRecord(value), id });
   }).catch(() => {
@@ -137,6 +150,7 @@ function persist() {
   const byKey = new Map();
   for (const col of COLLECTIONS) for (const rec of state[col]) byKey.set(viewKey(col, rec.id), rec);
   byKey.set('meta/limits', { ele: state.limits.ele, ela: state.limits.ela });
+  for (const rec of state.deposits || []) byKey.set(`meta/${rec.id}`, rec);
   const ops = [];
   for (const [key, json] of wanted) if (lastView.get(key) !== json) { ops.push([key, lastView.has(key) ? 'edit' : 'add']); queueWrite(key, byKey.get(key)); }
   for (const key of lastView.keys()) if (!wanted.has(key)) { ops.push([key, 'delete']); queueWrite(key, null); }
@@ -186,12 +200,14 @@ async function reloadAll() {
     const rows = await fetchAllRecords();
     const next = { incomes: new Map(), transactions: new Map(), payments: new Map(), goals: new Map() };
     let limits = null;
+    const deposits = new Map();
     for (const row of rows) {
-      if (row.collection === 'meta') { if (row.id === 'limits') limits = row.data; }
+      if (row.collection === 'meta') { if (row.id === 'limits') limits = row.data; else if (/^dep-/.test(row.id)) deposits.set(row.id, { ...row.data, id: row.id }); }
       else if (next[row.collection]) next[row.collection].set(row.id, { ...row.data, id: row.id });
     }
     for (const col of COLLECTIONS) remote[col] = next[col];
     remoteLimits = limits;
+    remoteDeposits.clear(); for (const [id, rec] of deposits) remoteDeposits.set(id, rec);
     cloud.loaded = true; cloud.stalled = false; cloud.error = '';
     await loadPeopleData();
     rebuildState(); scheduleRender(); updateSyncBadge();
@@ -205,6 +221,7 @@ function onRecordChange(payload) {
   if (!row || !row.collection) return;
   if (row.collection === 'meta') {
     if (row.id === 'limits') remoteLimits = payload.eventType === 'DELETE' ? null : payload.new.data;
+    else if (/^dep-/.test(row.id)) { if (payload.eventType === 'DELETE') remoteDeposits.delete(row.id); else remoteDeposits.set(row.id, { ...payload.new.data, id: row.id }); }
   } else if (remote[row.collection]) {
     if (payload.eventType === 'DELETE') remote[row.collection].delete(row.id);
     else remote[row.collection].set(row.id, { ...payload.new.data, id: row.id });
@@ -237,7 +254,7 @@ function stopCloud() {
 
 function resetLocalData() {
   for (const col of COLLECTIONS) remote[col] = new Map();
-  remoteLimits = null; overlay.clear(); chains.clear();
+  remoteLimits = null; remoteDeposits.clear(); overlay.clear(); chains.clear();
   cloud.loaded = false; cloud.pending = 0; cloud.error = ''; cloud.stalled = false;
   state = emptyState(); lastView = new Map();
   logEntries = []; presenceDocs = {}; openLogFor = null;
@@ -383,7 +400,7 @@ function formatWhen(ms) {
 }
 
 function describeRecord(col, record) {
-  const label = { incomes: 'receita', transactions: 'lançamento', payments: 'pagamento', goals: 'meta' }[col];
+  const label = { incomes: 'receita', transactions: 'lançamento', payments: 'pagamento', goals: 'meta', meta: 'aporte' }[col];
   const name = record.description || record.name || '';
   const value = col === 'goals' ? record.saved : record.amount;
   return `${label}${name ? ` “${String(name).slice(0, 40)}”` : ''}${Number.isFinite(Number(value)) ? ` (${money(value)})` : ''}`;
@@ -745,35 +762,77 @@ function renderRule503020(income, txs) {
 }
 
 const RESERVE_PCT = 10;
+const BUCKETS = [['reserva', 'Reserva'], ['investimento', 'Investimento']];
 
 function reserveOf(amount) { return Math.max(0, Number(amount) || 0) * RESERVE_PCT / 100; }
+function bucketLabel(key) { return (BUCKETS.find((item) => item[0] === key) || [key, 'Reserva'])[1]; }
+
+// Total de cada destino: 10% de cada entrada (automático) + valores adicionados à mão.
+function bucketTotals(monthKey) {
+  const inMonth = (date) => !monthKey || String(date).startsWith(monthKey);
+  const auto = state.incomes.filter((income) => inMonth(income.date)).reduce((sum, income) => sum + reserveOf(income.amount), 0);
+  const manual = { reserva: 0, investimento: 0 };
+  for (const dep of state.deposits || []) if (inMonth(dep.date) && Object.hasOwn(manual, dep.bucket) && Number(dep.amount) > 0) manual[dep.bucket] += Number(dep.amount);
+  return {
+    reserva: { auto, manual: manual.reserva, total: auto + manual.reserva },
+    investimento: { auto, manual: manual.investimento, total: auto + manual.investimento }
+  };
+}
+
+function localIsoDate() { return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`; }
 
 function renderReserves() {
-  const entries = state.incomes.filter((income) => income.date.startsWith(selectedMonth)).slice().sort((a, b) => b.date.localeCompare(a.date));
-  const monthEach = entries.reduce((sum, income) => sum + reserveOf(income.amount), 0);
-  const allEach = state.incomes.reduce((sum, income) => sum + reserveOf(income.amount), 0);
-  const byMonth = new Map();
-  for (const income of state.incomes) {
-    const key = income.date.slice(0, 7);
-    byMonth.set(key, (byMonth.get(key) || 0) + reserveOf(income.amount));
-  }
-  const months = [...byMonth.entries()].filter(([, value]) => value > 0).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 12);
-  const monthLabel = (key) => { const [year, month] = key.split('-'); return `${monthNames[Number(month) - 1]} de ${year}`; };
-  const entryRows = entries.filter((income) => Number(income.amount) > 0).map((income) => `<div class="salary-row"><div><strong>${escapeHtml(income.description)}</strong><small>${personLabel(income.person)} · ${salaryDateLabel(income)} · entrou ${money(income.amount)}</small></div><span class="salary-value">Invest. ${money(reserveOf(income.amount))}<small>Poup. ${money(reserveOf(income.amount))}</small></span></div>`).join('');
-  return `<div class="view">${renderMonthHeader('Investimentos e poupança')}
+  const all = bucketTotals(null);
+  const month = bucketTotals(selectedMonth);
+  const entries = state.incomes.filter((income) => income.date.startsWith(selectedMonth) && Number(income.amount) > 0).slice().sort((a, b) => b.date.localeCompare(a.date));
+  const deposits = (state.deposits || []).filter((dep) => Object.hasOwn(all, dep.bucket) && Number(dep.amount) > 0).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 30);
+  const monthKeys = new Set([...state.incomes.map((income) => income.date.slice(0, 7)), ...(state.deposits || []).map((dep) => String(dep.date).slice(0, 7))]);
+  const months = [...monthKeys].filter((key) => /^\d{4}-\d{2}$/.test(key)).sort((a, b) => b.localeCompare(a)).slice(0, 12).map((key) => [key, bucketTotals(key)]).filter(([, t]) => t.reserva.total > 0 || t.investimento.total > 0);
+  const monthLabel = (key) => { const [year, mm] = key.split('-'); return `${monthNames[Number(mm) - 1]} de ${year}`; };
+  const detail = (t) => `${money(t.auto)} automático + ${money(t.manual)} adicionado`;
+  const entryRows = entries.map((income) => `<div class="salary-row"><div><strong>${escapeHtml(income.description)}</strong><small>${personLabel(income.person)} · ${salaryDateLabel(income)} · entrou ${money(income.amount)}</small></div><span class="salary-value">Reserva ${money(reserveOf(income.amount))}<small>Invest. ${money(reserveOf(income.amount))}</small></span></div>`).join('');
+  const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${escapeHtml(dep.description || bucketLabel(dep.bucket))}</strong><small>${bucketLabel(dep.bucket)} · ${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value">${money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
+  return `<div class="view">${renderMonthHeader('Reserva e investimento')}
     <section class="metric-grid">
-      ${metricCard('Investimentos', monthEach, `${RESERVE_PCT}% das entradas do mês`, 'trend', '#242424')}
-      ${metricCard('Poupança', monthEach, `${RESERVE_PCT}% das entradas do mês`, 'target', '#262626')}
-      ${metricCard('Total investido', allEach, 'soma de todos os meses', 'trend', '#202020')}
-      ${metricCard('Total poupado', allEach, 'soma de todos os meses', 'wallet', '#292929')}
+      ${metricCard('Reserva', all.reserva.total, detail(all.reserva), 'wallet', '#262626', true)}
+      ${metricCard('Investimento', all.investimento.total, detail(all.investimento), 'trend', '#242424', true)}
+      ${metricCard('Reserva no mês', month.reserva.total, detail(month.reserva), 'target', '#292929', true)}
+      ${metricCard('Invest. no mês', month.investimento.total, detail(month.investimento), 'trend', '#202020', true)}
     </section>
-    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Entradas deste mês</h2><p class="panel-kicker">${RESERVE_PCT}% de cada entrada para investir e ${RESERVE_PCT}% para a poupança</p></div></div><div class="salary-list">${entryRows || '<p class="helper-note">Nenhuma entrada neste mês. Adicione um salário na Visão geral para calcular.</p>'}</div><p class="helper-note">Cada entrada gera os dois valores ao lado: um para investimentos e outro para a poupança. O cálculo é automático a partir das entradas lançadas.</p></section>
-    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2><p class="panel-kicker">quanto foi separado em cada um</p></div></div><div class="salary-list">${months.length ? months.map(([key, value]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>investimentos e poupança, ${RESERVE_PCT}% cada</small></div><span class="salary-value">Invest. ${money(value)}<small>Poup. ${money(value)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há entradas lançadas.</p>'}</div></section>
+    <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2><p class="panel-kicker">some um valor à reserva ou ao investimento</p></div>${icons.plus}</div>
+      <form id="deposit-form">
+        <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
+        <div class="form-row"><div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div><div class="field"><label for="dep-note">Descrição (opcional)</label><input id="dep-note" name="note" type="text" maxlength="120" placeholder="ex.: 13º, rendimento" /></div></div>
+        <button class="form-submit" type="submit">Adicionar</button>
+      </form></section>
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Entradas deste mês</h2><p class="panel-kicker">${RESERVE_PCT}% de cada entrada para a reserva e ${RESERVE_PCT}% para o investimento</p></div></div><div class="salary-list">${entryRows || '<p class="helper-note">Nenhuma entrada neste mês. Adicione um salário na Visão geral para calcular.</p>'}</div><p class="helper-note">O cálculo das entradas é automático. Começa em zero e só cresce com as entradas lançadas e com os valores que vocês adicionarem acima.</p></section>
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2><p class="panel-kicker">os últimos que vocês colocaram à mão</p></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nenhum valor adicionado ainda.</p>'}</div></section>
+    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2><p class="panel-kicker">total de cada destino (automático + adicionado)</p></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>reserva e investimento</small></div><span class="salary-value">Reserva ${money(t.reserva.total)}<small>Invest. ${money(t.investimento.total)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
   </div>`;
 }
 
-function metricCard(label, value, detail, icon, bg) {
-  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg};color:var(--ink)">${icons[icon]}</span></div><p class="metric-value">${compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
+function addDeposit(formData) {
+  if (!activePerson) return false;
+  const bucket = formData.get('bucket');
+  const amount = Math.round(Number(formData.get('amount')) * 100) / 100;
+  const date = formData.get('date');
+  if (!BUCKETS.some((item) => item[0] === bucket) || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date)) { showToast('Confira o destino, o valor e a data.'); return false; }
+  const note = String(formData.get('note') || '').trim().slice(0, 120);
+  state.deposits = [...(state.deposits || []), { id: newRecordId('dep'), bucket, amount, date, description: note || bucketLabel(bucket), createdBy: activePerson }];
+  persist(); render(); showToast(`Valor adicionado à ${bucket === 'reserva' ? 'reserva' : 'carteira de investimento'}.`);
+  return true;
+}
+
+function deleteDeposit(id) {
+  const dep = (state.deposits || []).find((item) => item.id === id);
+  if (!dep) return;
+  askConfirm(`Remover ${money(dep.amount)} de ${bucketLabel(dep.bucket)}?`, 'Remover', () => {
+    state.deposits = state.deposits.filter((item) => item.id !== id); persist(); render(); showToast('Valor removido.');
+  });
+}
+
+function metricCard(label, value, detail, icon, bg, exact = false) {
+  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg};color:var(--ink)">${icons[icon]}</span></div><p class="metric-value">${exact ? money(value) : compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
 }
 
 function paymentRow(payment) {
@@ -897,6 +956,9 @@ function bindShellEvents() {
   document.querySelectorAll('[data-goal]').forEach((el) => el.addEventListener('click', () => {}));
   const form = document.querySelector('#transaction-form');
   if (form) form.addEventListener('submit', (event) => { event.preventDefault(); addTransaction(new FormData(form)); });
+  const depositForm = document.querySelector('#deposit-form');
+  if (depositForm) depositForm.addEventListener('submit', (event) => { event.preventDefault(); addDeposit(new FormData(depositForm)); });
+  document.querySelectorAll('[data-deposit-delete]').forEach((el) => el.addEventListener('click', () => deleteDeposit(el.dataset.depositDelete)));
   const incomeForm = document.querySelector('#income-form');
   if (incomeForm) incomeForm.addEventListener('submit', (event) => { event.preventDefault(); saveIncome(new FormData(incomeForm)); });
   document.querySelector('#type')?.addEventListener('change', syncTransactionPerson);
