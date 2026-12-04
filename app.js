@@ -1,4 +1,4 @@
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
@@ -337,6 +337,7 @@ async function enterApp() {
 
 async function signOutApp() {
   if (cloud.pending > 0) { showToast('Espere terminar de salvar antes de sair.'); return; }
+  await logEvent('Saiu do app');
   stopCloud();
   try { await sb.auth.signOut(); } catch { /* sessão local limpa abaixo */ }
   session = null; activePerson = null; resetLocalData(); gate = 'login'; loginError = ''; render();
@@ -368,8 +369,8 @@ let openLogFor = null;
 let hiddenAt = 0;
 
 function logEvent(text) {
-  if (!sb || gate !== 'ok' || !activePerson) return;
-  sb.from('activity_log').insert({ person: activePerson, text: String(text).slice(0, 200) }).then(() => {}, () => {});
+  if (!sb || gate !== 'ok' || !activePerson) return Promise.resolve();
+  return sb.from('activity_log').insert({ person: activePerson, text: String(text).slice(0, 200) }).then(() => {}, () => {});
 }
 
 function touchPresence(fields) {
@@ -387,7 +388,7 @@ function registerEntry() {
 async function loadPeopleData() {
   const [presence, log] = await Promise.all([
     sb.from('presence').select('person,last_enter,last_seen'),
-    sb.from('activity_log').select('at,person,text').order('at', { ascending: false }).limit(150)
+    sb.from('activity_log').select('at,person,text').order('at', { ascending: false }).limit(300)
   ]);
   if (!presence.error) { presenceDocs = {}; presence.data.forEach((row) => { presenceDocs[row.person] = { lastEnter: Date.parse(row.last_enter), lastSeen: Date.parse(row.last_seen) }; }); }
   if (!log.error) logEntries = log.data.map((row) => ({ at: Date.parse(row.at), person: row.person, text: row.text }));
@@ -403,11 +404,11 @@ function onPresenceChange(payload) {
 function onLogInsert(payload) {
   const row = payload.new;
   if (!row) return;
-  logEntries = [{ at: Date.parse(row.at), person: row.person, text: row.text }, ...logEntries].slice(0, 150);
+  logEntries = [{ at: Date.parse(row.at), person: row.person, text: row.text }, ...logEntries].slice(0, 300);
   refreshPeopleView();
 }
 
-function refreshPeopleView() { if (gate === 'ok' && activePerson && activeView === 'people') scheduleRender(); }
+function refreshPeopleView() { if (gate === 'ok' && activePerson && (activeView === 'people' || activeView === 'log')) scheduleRender(); }
 
 function isOnline(person) {
   if (person === activePerson) return true;
@@ -427,25 +428,69 @@ function formatWhen(ms) {
   return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')} às ${time}`;
 }
 
+const SKIP_FIELDS = ['id', 'createdBy', 'kind', 'salaryPeriod', 'at'];
+const FIELD_LABELS = { description: 'descrição', detail: 'detalhe', amount: 'valor', date: 'data', category: 'categoria', person: 'responsável', type: 'tipo', name: 'nome', caption: 'descrição', saved: 'guardado', target: 'meta', day: 'dia', done: 'pago' };
+
 function describeRecord(col, record) {
-  const label = { incomes: 'receita', transactions: 'lançamento', payments: 'pagamento', goals: 'meta', meta: 'aporte' }[col];
   const name = record.description || record.name || '';
   const value = col === 'goals' ? record.saved : record.amount;
-  return `${label}${name ? ` “${String(name).slice(0, 40)}”` : ''}${Number.isFinite(Number(value)) ? ` (${money(value)})` : ''}`;
+  let label = { incomes: 'receita', transactions: 'lançamento', payments: 'pagamento', goals: 'meta' }[col] || 'registro';
+  if (col === 'incomes' && record.kind === 'adjustment') label = 'entrada de ajuste';
+  if (col === 'transactions' && record.category === 'ajuste') label = 'baixa de ajuste';
+  const extra = col === 'transactions' && categoryMeta[record.category] && record.category !== 'ajuste' ? ` · ${categoryMeta[record.category].label}` : '';
+  return `${label}${name ? ` “${String(name).slice(0, 40)}”` : ''}${Number.isFinite(Number(value)) ? ` (${money(value)}${extra})` : ''}`;
+}
+
+function formatField(field, value) {
+  if (value === undefined || value === null || value === '') return '—';
+  if (['amount', 'saved', 'target'].includes(field)) return money(value);
+  if (field === 'category') return (categoryMeta[value] || {}).label || String(value);
+  if (field === 'person') return personLabel(value);
+  if (field === 'date') return formatDate(value);
+  if (field === 'done') return value ? 'sim' : 'não';
+  return String(value).slice(0, 30);
+}
+
+function diffRecords(oldRec, newRec) {
+  const keys = new Set([...Object.keys(oldRec), ...Object.keys(newRec)]);
+  const parts = [];
+  for (const key of keys) {
+    if (SKIP_FIELDS.includes(key)) continue;
+    if (JSON.stringify(oldRec[key]) === JSON.stringify(newRec[key])) continue;
+    parts.push(`${FIELD_LABELS[key] || key} ${formatField(key, oldRec[key])} → ${formatField(key, newRec[key])}`);
+  }
+  return parts.join('; ');
+}
+
+function describeOp(key, kind, before, after) {
+  const [col] = key.split('/');
+  const pick = (map) => (map.get(key) ? JSON.parse(map.get(key)) : null);
+  if (key === 'meta/limits') {
+    const oldLim = pick(before) || {}; const newLim = pick(after) || {};
+    const parts = ['ele', 'ela'].filter((who) => oldLim[who] !== newLim[who]).map((who) => `${personLabel(who)} ${money(oldLim[who] ?? 0)} → ${money(newLim[who] ?? 0)}`);
+    return `Alterou os limites pessoais${parts.length ? `: ${parts.join('; ')}` : ''}`;
+  }
+  if (key.startsWith('meta/dep-')) {
+    const rec = pick(kind === 'delete' ? before : after) || {};
+    const reserva = rec.bucket === 'reserva';
+    return kind === 'delete' ? `Removeu ${money(rec.amount)} ${reserva ? 'da Reserva' : 'do Investimento'}` : `Adicionou ${money(rec.amount)} ${reserva ? 'na Reserva' : 'no Investimento'}`;
+  }
+  const record = pick(kind === 'delete' ? before : after) || {};
+  if (kind === 'edit') {
+    const changes = diffRecords(pick(before) || {}, record);
+    return `Editou ${describeRecord(col, record)}${changes ? `: ${changes}` : ''}`;
+  }
+  return `${kind === 'add' ? 'Adicionou' : 'Removeu'} ${describeRecord(col, record)}`;
 }
 
 function logChanges(ops, before, after) {
   if (!ops.length) return;
-  if (ops.length === 1) {
-    const [key, kind] = ops[0];
-    if (key === 'meta/limits') { logEvent('Alterou os limites pessoais'); return; }
-    const [col] = key.split('/');
-    const record = JSON.parse(kind === 'delete' ? before.get(key) : after.get(key));
-    logEvent(`${kind === 'add' ? 'Adicionou' : kind === 'edit' ? 'Editou' : 'Removeu'} ${describeRecord(col, record)}`);
+  if (ops.length > 8) {
+    const count = (kind) => ops.filter((op) => op[1] === kind).length;
+    logEvent(`${ops.length} alterações de uma vez: ${count('add')} novas, ${count('edit')} editadas, ${count('delete')} removidas`);
     return;
   }
-  const count = (kind) => ops.filter((op) => op[1] === kind).length;
-  logEvent(`${ops.length} alterações: ${count('add')} novas, ${count('edit')} editadas, ${count('delete')} removidas`);
+  for (const [key, kind] of ops) logEvent(describeOp(key, kind, before, after));
 }
 
 function renderPeople() {
@@ -461,6 +506,18 @@ function renderPeople() {
       <div class="modal-actions people-actions"><button class="secondary-button" data-people-log="${person}" aria-expanded="${openLogFor === person}">${openLogFor === person ? 'Ocultar registro' : 'Ver registro'}</button><button class="secondary-button" data-people-share="${person}">${icons.upload} Compartilhar</button>${own}</div>${logHtml}</section>`;
   }).join('');
   return `<section class="view"><div class="month-row"><div><p class="eyebrow">quem usa o orçamento</p><h1>Pessoas</h1></div></div>${cards}<p class="helper-note">O registro mostra quando cada um entrou e o que adicionou, editou ou removeu.</p></section>`;
+}
+
+let logFilter = 'todos';
+
+function renderLog() {
+  const entries = logEntries.filter((entry) => logFilter === 'todos' || entry.person === logFilter);
+  const chips = [['todos', 'Tudo'], ['ele', personLabel('ele').split(' ')[0]], ['ela', personLabel('ela').split(' ')[0]]].map(([key, label]) => `<button class="filter-chip ${logFilter === key ? 'active' : ''}" data-log-filter="${key}">${label}</button>`).join('');
+  const rows = entries.map((entry) => `<div class="log-entry"><span class="avatar">${personInitials(entry.person)}</span><div class="log-entry-main"><p class="log-entry-text">${escapeHtml(entry.text)}</p><p class="log-entry-meta">${escapeHtml(personLabel(entry.person))} · ${escapeHtml(formatWhen(entry.at))}</p></div></div>`).join('');
+  return `<section class="view"><div class="month-row"><div><p class="eyebrow">tudo o que foi feito, e por quem</p><h1>Log</h1></div></div>
+    <div class="transaction-toolbar"><div class="filter-row">${chips}</div></div>
+    <section class="panel log-panel">${rows || '<p class="helper-note">Nenhuma ação registrada ainda.</p>'}</section>
+    <p class="helper-note">Cada alteração fica gravada com o nome de quem estava logado. Mostra as últimas 300 ações.</p></section>`;
 }
 
 function siteLink() { return `${location.origin}${location.pathname}`; }
@@ -513,7 +570,7 @@ function openPasswordModal() {
     if (first !== second) { error.textContent = 'As duas senhas não são iguais.'; return; }
     const { error: failure } = await sb.auth.updateUser({ password: first });
     if (failure) { error.textContent = 'Não foi possível trocar a senha agora. Tente sair e entrar de novo.'; return; }
-    close(); showToast('Senha alterada.');
+    logEvent('Trocou a senha'); close(); showToast('Senha alterada.');
   });
   backdrop.querySelector('#new-password').focus();
 }
@@ -578,7 +635,7 @@ function offerImport(plan) {
   askConfirm('Importar para o orçamento compartilhado?', 'Importar', () => {
     for (const col of COLLECTIONS) state[col].push(...plan.add[col]);
     if (plan.limits) state.limits = plan.limits;
-    persist(); render(); showToast('Dados importados. Aguarde Sincronizado.');
+    persist(); logEvent('Importou um backup'); render(); showToast('Dados importados. Aguarde Sincronizado.');
   }, detail);
 }
 
@@ -663,6 +720,7 @@ function renderShell(content) {
     ['personal', icons.heart, 'Pessoal'],
     ['reserves', icons.trend, 'Reservas'],
     ['planning', icons.sliders, 'Planejamento'],
+    ['log', icons.list, 'Log'],
     ['people', icons.users, 'Pessoas']
   ];
   document.querySelector('#app').innerHTML = `
@@ -697,6 +755,7 @@ function render() {
   if (activeView === 'personal') renderShell(renderPersonal());
   if (activeView === 'reserves') renderShell(renderReserves());
   if (activeView === 'planning') renderShell(renderPlanning());
+  if (activeView === 'log') renderShell(renderLog());
   if (activeView === 'people') renderShell(renderPeople());
 }
 
@@ -959,6 +1018,9 @@ function bindShellEvents() {
     if (activeView === 'planning' && !editingTransactionId) transactionDraftType = 'variavel';
     render();
   }));
+  const tabBar = document.querySelector('.tabbar'); const activeTab = document.querySelector('.tab.active');
+  if (tabBar && activeTab) tabBar.scrollLeft = activeTab.offsetLeft - (tabBar.clientWidth - activeTab.offsetWidth) / 2;
+  document.querySelectorAll('[data-log-filter]').forEach((el) => el.addEventListener('click', () => { logFilter = el.dataset.logFilter; render(); }));
   document.querySelectorAll('[data-filter]').forEach((el) => el.addEventListener('click', () => { activeFilter = el.dataset.filter; render(); }));
   document.querySelectorAll('[data-action]').forEach((el) => el.addEventListener('click', () => handleAction(el.dataset.action)));
   document.querySelectorAll('[data-people-log]').forEach((el) => el.addEventListener('click', () => { openLogFor = openLogFor === el.dataset.peopleLog ? null : el.dataset.peopleLog; render(); }));

@@ -380,3 +380,15 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 
 .version-chip { padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-family: 'DM Mono', monospace; font-size: 10px; }
 .identity-side { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Aba Log e menu com 7 abas (rola de lado se faltar espaço) */
+.tabbar { overflow-x: auto; scrollbar-width: none; }
+.tabbar::-webkit-scrollbar { display: none; }
+.tabbar .tab { flex: 1 0 auto; min-width: 62px; }
+.log-panel { display: grid; gap: 0; padding: 6px 18px; }
+.log-entry { display: flex; gap: 12px; align-items: flex-start; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.log-entry:last-child { border-bottom: 0; }
+.log-entry .avatar { flex: 0 0 34px; width: 34px; height: 34px; font-size: 11px; }
+.log-entry-main { min-width: 0; }
+.log-entry-text { margin: 0; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.log-entry-meta { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
