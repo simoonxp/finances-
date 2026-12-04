@@ -758,7 +758,7 @@ function renderReserves() {
   const monthKeys = new Set((state.deposits || []).map((dep) => String(dep.date).slice(0, 7)));
   const months = [...monthKeys].filter((key) => /^\d{4}-\d{2}$/.test(key)).sort((a, b) => b.localeCompare(a)).slice(0, 12).map((key) => [key, bucketTotals(key)]).filter(([, t]) => t.reserva > 0 || t.investimento > 0);
   const monthLabel = (key) => { const [year, mm] = key.split('-'); return `${monthNames[Number(mm) - 1]} de ${year}`; };
-  const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${escapeHtml(dep.description || bucketLabel(dep.bucket))}</strong><small>${bucketLabel(dep.bucket)} · ${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value">${money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
+  const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${bucketLabel(dep.bucket)}</strong><small>${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value">${money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
   return `<div class="view">${renderMonthHeader('Reserva e investimento')}
     <section class="metric-grid">
       ${metricCard('Reserva', all.reserva, 'total guardado', 'wallet', '#262626', true)}
@@ -768,8 +768,9 @@ function renderReserves() {
     </section>
     <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2><p class="panel-kicker">tudo aqui é lançado à mão</p></div>${icons.plus}</div>
       <form id="deposit-form">
-        <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}</select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
-        <div class="form-row"><div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div><div class="field"><label for="dep-note">Descrição (opcional)</label><input id="dep-note" name="note" type="text" maxlength="120" placeholder="ex.: 13º, rendimento" /></div></div>
+        <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os dois (reserva e investimento)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
+        <div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div>
+        <p class="helper-note">Em “Os dois”, o valor informado é adicionado a cada um: R$ 100 vira R$ 100 na reserva e R$ 100 no investimento.</p>
         <button class="form-submit" type="submit">Adicionar</button>
       </form></section>
     <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2><p class="panel-kicker">os últimos 30 lançamentos</p></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado ainda. Tudo começa em zero.</p>'}</div></section>
@@ -782,10 +783,10 @@ function addDeposit(formData) {
   const bucket = formData.get('bucket');
   const amount = Math.round(Number(formData.get('amount')) * 100) / 100;
   const date = formData.get('date');
-  if (!BUCKETS.some((item) => item[0] === bucket) || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date)) { showToast('Confira o destino, o valor e a data.'); return false; }
-  const note = String(formData.get('note') || '').trim().slice(0, 120);
-  state.deposits = [...(state.deposits || []), { id: newRecordId('dep'), bucket, amount, date, description: note || bucketLabel(bucket), createdBy: activePerson }];
-  persist(); render(); showToast(`Valor adicionado à ${bucket === 'reserva' ? 'reserva' : 'carteira de investimento'}.`);
+  if (!(bucket === 'ambos' || BUCKETS.some((item) => item[0] === bucket)) || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date)) { showToast('Confira o destino, o valor e a data.'); return false; }
+  const targets = bucket === 'ambos' ? BUCKETS.map((item) => item[0]) : [bucket];
+  state.deposits = [...(state.deposits || []), ...targets.map((key) => ({ id: newRecordId('dep'), bucket: key, amount, date, description: bucketLabel(key), createdBy: activePerson }))];
+  persist(); render(); showToast(bucket === 'ambos' ? `${money(amount)} adicionado à reserva e ao investimento.` : `Valor adicionado: ${bucketLabel(bucket)}.`);
   return true;
 }
 
