@@ -1,9 +1,18 @@
 # Casal Finanças
 
+**Site: https://finances-5bk.pages.dev**
+
+(O acesso é restrito: só entram as duas contas cadastradas.)
+
 Orçamento a dois, em português, com tema preto e branco e layout pensado para iPhone.
 Duas pessoas entram com e-mail e senha e veem o mesmo orçamento no computador e no celular,
 com atualização ao vivo, aba **Pessoas** (quem está conectado, última entrada e registro de atividades)
-e backup em JSON.
+painel da regra 50/30/20 e backup em JSON.
+
+## Usar no iPhone
+
+Abra o link do site no Safari, toque em Compartilhar e depois em **Adicionar à Tela de Início**.
+A sessão fica salva por semanas, então não precisa digitar a senha toda vez.
 
 ## Como funciona
 
