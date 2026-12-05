@@ -1,4 +1,4 @@
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -6,6 +6,7 @@ function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
+  paw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.8" r="1.8"/><circle cx="14" cy="6.8" r="1.8"/><circle cx="17.5" cy="11" r="1.8"/><path d="M8 17c0-2.6 2-4.5 4-4.5s4 1.9 4 4.5c0 1.8-1.5 2.5-4 2.5s-4-.7-4-2.5Z"/></svg>',
   phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
   bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7V5.5A2.5 2.5 0 0 0 17.5 3H5a3 3 0 0 0 0 6h15v9.5a2.5 2.5 0 0 1-2.5 2.5H5a3 3 0 0 1-3-3V6"/><path d="M16 14h.01"/></svg>',
@@ -41,6 +42,7 @@ const categoryMeta = {
   locomocao: { label: 'Locomoção', icon: 'car', color: '#2a2a2a', accent: '#5cc8d7' },
   lazer: { label: 'Lazer', icon: 'coffee', color: '#242424', accent: '#f2c14e' },
   pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929', accent: '#f28fb1' },
+  animal: { label: 'Animal de Estimação', icon: 'paw', color: '#262626', accent: '#e8a87c' },
   outros: { label: 'Outros', icon: 'tag', color: '#202020', accent: '#a3a3a3' },
   ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626', accent: '#9aa5b1' }
 };
@@ -439,7 +441,7 @@ function formatWhen(ms) {
 }
 
 const SKIP_FIELDS = ['id', 'createdBy', 'kind', 'salaryPeriod', 'at'];
-const FIELD_LABELS = { description: 'descrição', detail: 'detalhe', amount: 'valor', date: 'data', category: 'categoria', person: 'responsável', type: 'tipo', name: 'nome', caption: 'descrição', saved: 'guardado', target: 'meta', day: 'dia', done: 'pago', bank: 'banco', last4: 'final', limit: 'limite', owner: 'titular', total: 'parcelas', startMonth: 'início' };
+const FIELD_LABELS = { description: 'descrição', detail: 'detalhe', amount: 'valor', date: 'data', category: 'categoria', person: 'responsável', type: 'tipo', name: 'nome', caption: 'descrição', saved: 'guardado', target: 'meta', day: 'dia', done: 'pago', bank: 'banco', last4: 'final', limit: 'limite', owner: 'titular', total: 'parcelas', startMonth: 'início', closeDay: 'dia de fechamento', dueDay: 'dia de vencimento', invoiceMonth: 'fatura' };
 
 function describeRecord(col, record) {
   const name = record.description || record.name || '';
@@ -496,6 +498,7 @@ function describeOp(key, kind, before, after) {
   }
   if (key.startsWith('meta/cx-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
+    if (kind === 'edit') { const prev = pick(before) || {}; return `Mudou a fatura de “${String(rec.description || '').slice(0, 40)}” (${money(rec.amount)}) no cartão ${cardRef(rec.cardId)}: ${monthTitle(String(prev.invoiceMonth || prev.date || '').slice(0, 7))} → ${monthTitle(String(rec.invoiceMonth || rec.date || '').slice(0, 7))}`; }
     if (rec.kind === 'adjustment') return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} ajuste de fatura no cartão ${cardRef(rec.cardId)}: ${signedMoney(Number(rec.amount))}`;
     return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} gasto no cartão ${cardRef(rec.cardId)}: “${String(rec.description || '').slice(0, 40)}” (${money(rec.amount)})`;
   }
@@ -566,9 +569,24 @@ function installmentRemaining(inst) { return Number(inst.total) - installmentEla
 function cardLimit(card) { const value = Number(card && card.limit); return Number.isFinite(value) && value > 0 ? value : 0; }
 function cardInstallments(cardId) { return (state.installments || []).filter((inst) => inst.cardId === cardId && Number(inst.total) > 0 && Number(inst.amount) > 0 && /^\d{4}-\d{2}$/.test(inst.startMonth)); }
 
+// Em qual fatura (mês do pagamento) cai um gasto: escolha manual > ajuste (data do ajuste) > regra de fechamento/vencimento do cartão > mês da compra.
+function invoiceMonthOf(exp) {
+  if (/^\d{4}-\d{2}$/.test(String(exp.invoiceMonth || ''))) return exp.invoiceMonth;
+  const month = String(exp.date).slice(0, 7);
+  if (exp.kind === 'adjustment') return month;
+  const card = (state.cards || []).find((item) => item.id === exp.cardId);
+  const close = Number(card && card.closeDay); const due = Number(card && card.dueDay);
+  if (!close || !due) return month;
+  const day = Number(String(exp.date).slice(8, 10));
+  let shift = day > close ? 1 : 0;
+  if (due <= close) shift += 1;
+  return monthKeyFromIndex(monthIndex(month) + shift);
+}
+function parseDay(value) { const text = String(value == null ? '' : value).trim(); if (!text) return 0; const n = Number(text); return Number.isInteger(n) && n >= 1 && n <= 31 ? n : NaN; }
+
 // Fatura do mês = gastos avulsos do mês + parcelas que caem naquele mês (+ ajustes).
 function cardTotal(cardId, monthKey) {
-  const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && String(exp.date).startsWith(monthKey)).reduce((sum, exp) => sum + Number(exp.amount), 0);
+  const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && invoiceMonthOf(exp) === monthKey).reduce((sum, exp) => sum + Number(exp.amount), 0);
   const parcels = cardInstallments(cardId).filter((inst) => installmentActiveIn(inst, monthKey)).reduce((sum, inst) => sum + Number(inst.amount), 0);
   return toCents(single + parcels);
 }
@@ -576,7 +594,7 @@ function cardTotal(cardId, monthKey) {
 // Limite usado = tudo o que ainda vai ser cobrado: parcelas restantes + gastos do mês atual em diante.
 function cardUsed(cardId, ignoreInstId = null) {
   const current = currentMonthKey();
-  const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && String(exp.date).slice(0, 7) >= current).reduce((sum, exp) => sum + Number(exp.amount), 0);
+  const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && invoiceMonthOf(exp) >= current).reduce((sum, exp) => sum + Number(exp.amount), 0);
   const parcels = cardInstallments(cardId).filter((inst) => inst.id !== ignoreInstId).reduce((sum, inst) => sum + Number(inst.amount) * installmentRemaining(inst), 0);
   return toCents(single + parcels);
 }
@@ -592,7 +610,7 @@ function limitProblem(card, extra, ignoreInstId = null) {
 function renderCards() {
   const cards = state.cards || [];
   const selected = cards.find((card) => card.id === selectedCardId) || cards[0] || null;
-  const monthExpenses = selected ? (state.cardExpenses || []).filter((exp) => exp.cardId === selected.id && String(exp.date).startsWith(selectedMonth)).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+  const monthExpenses = selected ? (state.cardExpenses || []).filter((exp) => exp.cardId === selected.id && invoiceMonthOf(exp) === selectedMonth).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
   const allInvoices = toCents(cards.reduce((sum, card) => sum + cardTotal(card.id, selectedMonth), 0));
   const tiles = cards.map((card) => {
     const bank = bankOf(card.bank);
@@ -606,7 +624,7 @@ function renderCards() {
     </button>`;
   }).join('');
   const parcelRows = selected ? cardInstallments(selected.id).filter((inst) => installmentActiveIn(inst, selectedMonth)).map((inst) => `<div class="transaction-item">${iconFor('outros')}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(inst.description)}</span></div><div class="transaction-meta"><span>Parcela ${monthIndex(selectedMonth) - monthIndex(inst.startMonth) + 1} de ${inst.total}</span><span>•</span><span>parcelado</span></div></div><span class="transaction-amount amount-out">${money(inst.amount)}</span></div>`).join('') : '';
-  const expenseRows = parcelRows + monthExpenses.map((exp) => `<div class="transaction-item">${iconFor(exp.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(exp.description)}</span></div><div class="transaction-meta"><span>${exp.kind === 'adjustment' ? 'Ajuste de fatura' : escapeHtml((categoryMeta[exp.category] || categoryMeta.outros).label)}</span><span>•</span><span>${exp.kind === 'adjustment' ? 'ajustado em ' : ''}${formatDate(exp.date)}</span>${exp.createdBy ? `<span>•</span><span>${escapeHtml(personLabel(exp.createdBy).split(' ')[0])}</span>` : ''}</div></div><span class="transaction-amount ${Number(exp.amount) < 0 ? 'amount-in' : 'amount-out'}">${exp.kind === 'adjustment' ? signedMoney(Number(exp.amount)) : money(exp.amount)}</span><button class="transaction-delete" data-cardexp-delete="${escapeHtml(exp.id)}" aria-label="Remover gasto do cartão">${icons.trash}</button></div>`).join('');
+  const expenseRows = parcelRows + monthExpenses.map((exp) => `<div class="transaction-item">${iconFor(exp.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(exp.description)}</span></div><div class="transaction-meta"><span>${exp.kind === 'adjustment' ? 'Ajuste de fatura' : escapeHtml((categoryMeta[exp.category] || categoryMeta.outros).label)}</span><span>•</span><span>${exp.kind === 'adjustment' ? 'ajustado em ' : 'compra em '}${formatDate(exp.date)}</span>${exp.createdBy ? `<span>•</span><span>${escapeHtml(personLabel(exp.createdBy).split(' ')[0])}</span>` : ''}</div></div><span class="transaction-amount ${Number(exp.amount) < 0 ? 'amount-in' : 'amount-out'}">${exp.kind === 'adjustment' ? signedMoney(Number(exp.amount)) : money(exp.amount)}</span>${exp.kind === 'adjustment' ? '' : `<button class="transaction-delete" data-cardexp-move="${escapeHtml(exp.id)}" aria-label="Mudar a fatura deste gasto">${icons.calendar}</button>`}<button class="transaction-delete" data-cardexp-delete="${escapeHtml(exp.id)}" aria-label="Remover gasto do cartão">${icons.trash}</button></div>`).join('');
   let installmentPanel = '';
   if (selected) {
     const list = cardInstallments(selected.id);
@@ -631,6 +649,7 @@ function renderCards() {
       <form id="cardexp-form">
         <div class="field"><label for="cx-description">O que foi?</label><input id="cx-description" name="description" maxlength="120" placeholder="Ex.: mercado, assinatura" required /></div>
         <div class="form-row"><div class="field"><label for="cx-amount">Valor</label><input id="cx-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="cx-date">Data</label><input id="cx-date" name="date" type="date" value="${defaultDateForMonth()}" required /></div></div>
+        <div class="field"><label for="cx-invoice">Fatura que paga (opcional)</label><input id="cx-invoice" name="invoiceMonth" type="month" /><small class="helper-note">Vazio = automático pelo fechamento/vencimento do cartão.</small></div>
         <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
@@ -647,6 +666,8 @@ function renderCards() {
       <form id="card-form">
         <div class="form-row"><div class="field"><label for="card-bank">Banco</label><select id="card-bank" name="bank">${Object.entries(BANKS).map(([key, bank]) => `<option value="${key}">${bank.label}</option>`).join('')}</select></div><div class="field"><label for="card-last4">Últimos 4 dígitos</label><input id="card-last4" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" required /></div></div>
         <div class="form-row"><div class="field"><label for="card-limit">Limite do cartão (opcional)</label><input id="card-limit" name="limit" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 500,00" /></div><div class="field"><label for="card-owner">Titular</label><select id="card-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === activePerson ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div></div>
+        <div class="form-row"><div class="field"><label for="card-close">Fatura fecha no dia</label><input id="card-close" name="closeDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 28" value="" /></div><div class="field"><label for="card-due">Fatura vence no dia</label><input id="card-due" name="dueDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 5" value="" /></div></div>
+        <p class="helper-note">Com fechamento e vencimento, cada compra cai sozinha na fatura certa (ex.: fecha dia 28 e vence dia 5: compra do dia 20/11 paga em 5/12). Deixe vazio para usar o mês da compra.</p>
         <p class="helper-note">O limite usado soma as parcelas que ainda faltam e os gastos do mês atual em diante. O site não deixa lançar nada que passe do limite.</p>
         <button class="form-submit" type="submit">Adicionar cartão</button>
       </form></section></div>`;
@@ -661,9 +682,9 @@ function parseLimit(value) {
 
 function addCard(formData) {
   if (!activePerson) return;
-  const bank = formData.get('bank'); const last4 = String(formData.get('last4') || '').trim(); const owner = formData.get('owner'); const limit = parseLimit(formData.get('limit'));
-  if (!Object.hasOwn(BANKS, bank) || !/^\d{4}$/.test(last4) || !['compartilhado', 'ele', 'ela'].includes(owner) || Number.isNaN(limit)) { showToast('Confira o banco, os 4 últimos dígitos e o limite.'); return; }
-  const card = { id: newRecordId('card'), bank, last4, owner, limit, createdBy: activePerson };
+  const bank = formData.get('bank'); const last4 = String(formData.get('last4') || '').trim(); const owner = formData.get('owner'); const limit = parseLimit(formData.get('limit')); const closeDay = parseDay(formData.get('closeDay')); const dueDay = parseDay(formData.get('dueDay'));
+  if (!Object.hasOwn(BANKS, bank) || !/^\d{4}$/.test(last4) || !['compartilhado', 'ele', 'ela'].includes(owner) || Number.isNaN(limit) || Number.isNaN(closeDay) || Number.isNaN(dueDay) || (closeDay && !dueDay) || (dueDay && !closeDay)) { showToast('Confira o banco, os 4 últimos dígitos, o limite e os dias de fechamento e vencimento (os dois juntos).'); return; }
+  const card = { id: newRecordId('card'), bank, last4, owner, limit, closeDay, dueDay, createdBy: activePerson };
   state.cards = [...(state.cards || []), card]; selectedCardId = card.id;
   persist(); render(); showToast(`Cartão ${bankLabel(bank)} •••• ${last4} adicionado.`);
 }
@@ -678,6 +699,8 @@ function openCardModal(cardId) {
     <form id="cardedit-form">
       <div class="form-row"><div class="field"><label for="ce-bank">Banco</label><select id="ce-bank" name="bank">${Object.entries(BANKS).map(([key, bank]) => `<option value="${key}" ${key === card.bank ? 'selected' : ''}>${bank.label}</option>`).join('')}</select></div><div class="field"><label for="ce-last4">Últimos 4 dígitos</label><input id="ce-last4" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="${escapeHtml(card.last4)}" required /></div></div>
       <div class="form-row"><div class="field"><label for="ce-limit">Limite (R$)</label><input id="ce-limit" name="limit" type="number" min="0" step="0.01" inputmode="decimal" value="${cardLimit(card) || ''}" placeholder="sem limite" /></div><div class="field"><label for="ce-owner">Titular</label><select id="ce-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === card.owner ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div></div>
+      <div class="form-row"><div class="field"><label for="ce-close">Fatura fecha no dia</label><input id="ce-close" name="closeDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 28" value="${card.closeDay || ''}" /></div><div class="field"><label for="ce-due">Fatura vence no dia</label><input id="ce-due" name="dueDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 5" value="${card.dueDay || ''}" /></div></div>
+      <p class="helper-note">Com fechamento e vencimento, cada compra cai sozinha na fatura certa (ex.: fecha dia 28 e vence dia 5: compra do dia 20/11 paga em 5/12). Deixe vazio para usar o mês da compra.</p>
       <p class="helper-note" id="ce-error" role="alert"></p>
       <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
     </form></section>`;
@@ -688,12 +711,12 @@ function openCardModal(cardId) {
   backdrop.querySelector('#cardedit-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const form = new FormData(event.target);
-    const bank = form.get('bank'); const last4 = String(form.get('last4') || '').trim(); const owner = form.get('owner'); const limit = parseLimit(form.get('limit'));
+    const bank = form.get('bank'); const last4 = String(form.get('last4') || '').trim(); const owner = form.get('owner'); const limit = parseLimit(form.get('limit')); const closeDay = parseDay(form.get('closeDay')); const dueDay = parseDay(form.get('dueDay'));
     const error = backdrop.querySelector('#ce-error');
-    if (!Object.hasOwn(BANKS, bank) || !/^\d{4}$/.test(last4) || !['compartilhado', 'ele', 'ela'].includes(owner) || Number.isNaN(limit)) { error.textContent = 'Confira o banco, os 4 últimos dígitos e o limite.'; return; }
+    if (!Object.hasOwn(BANKS, bank) || !/^\d{4}$/.test(last4) || !['compartilhado', 'ele', 'ela'].includes(owner) || Number.isNaN(limit) || Number.isNaN(closeDay) || Number.isNaN(dueDay) || (closeDay && !dueDay) || (dueDay && !closeDay)) { error.textContent = 'Confira o banco, os 4 últimos dígitos, o limite e os dias (fechamento e vencimento juntos).'; return; }
     const used = cardUsed(card.id);
     if (limit && used > limit + 0.001) { error.textContent = `O limite não pode ser menor que o já comprometido (${money(used)}).`; return; }
-    state.cards = state.cards.map((item) => (item.id === card.id ? { ...item, bank, last4, owner, limit } : item));
+    state.cards = state.cards.map((item) => (item.id === card.id ? { ...item, bank, last4, owner, limit, closeDay, dueDay } : item));
     persist(); render(); close(); showToast('Cartão atualizado.');
   });
 }
@@ -706,9 +729,14 @@ function addCardExpense(formData) {
   const amount = Math.round(Number(formData.get('amount')) * 100) / 100;
   const date = formData.get('date'); const category = formData.get('category');
   if (!description || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date) || !Object.hasOwn(categoryMeta, category) || category === 'ajuste') { showToast('Confira a descrição, o valor e a data.'); return; }
-  if (date.slice(0, 7) >= currentMonthKey()) { const problem = limitProblem(card, amount); if (problem) { showToast(problem); return; } }
-  state.cardExpenses = [...(state.cardExpenses || []), { id: newRecordId('cx'), cardId: card.id, description, amount, date, category, createdBy: activePerson }];
-  selectedMonth = date.slice(0, 7); selectedCardId = card.id;
+  const manual = String(formData.get('invoiceMonth') || '');
+  if (manual && !/^\d{4}-\d{2}$/.test(manual)) { showToast('Confira o mês da fatura.'); return; }
+  const record = { id: newRecordId('cx'), cardId: card.id, description, amount, date, category, createdBy: activePerson };
+  if (manual) record.invoiceMonth = manual;
+  const targetMonth = invoiceMonthOf(record);
+  if (targetMonth >= currentMonthKey()) { const problem = limitProblem(card, amount); if (problem) { showToast(problem); return; } }
+  state.cardExpenses = [...(state.cardExpenses || []), record];
+  selectedMonth = targetMonth; selectedCardId = card.id;
   persist(); render(); showToast(`${money(amount)} na fatura ${bankLabel(card.bank)} •••• ${card.last4} de ${monthTitle(selectedMonth)}: ${money(cardTotal(card.id, selectedMonth))}.`);
 }
 
@@ -779,7 +807,7 @@ function applyInvoiceAdjustment(card, target) {
   if (!activePerson || !Number.isFinite(target)) return false;
   const diff = Math.round((target - cardTotal(card.id, selectedMonth)) * 100) / 100;
   if (diff === 0) { showToast('A fatura já está com esse valor.'); return true; }
-  state.cardExpenses = [...(state.cardExpenses || []), { id: newRecordId('cx'), cardId: card.id, description: 'Ajuste da fatura', amount: diff, date: defaultDateForMonth(), category: 'ajuste', kind: 'adjustment', createdBy: activePerson }];
+  state.cardExpenses = [...(state.cardExpenses || []), { id: newRecordId('cx'), cardId: card.id, description: 'Ajuste da fatura', amount: diff, date: defaultDateForMonth(), invoiceMonth: selectedMonth, category: 'ajuste', kind: 'adjustment', createdBy: activePerson }];
   persist(); render();
   showToast(`Ajuste de ${signedMoney(diff)} na fatura ${bankLabel(card.bank)} •••• ${card.last4}.`);
   return true;
@@ -815,6 +843,36 @@ function openInvoiceModal(cardId) {
     if (applyInvoiceAdjustment(card, Number(input.value))) close();
   });
   input.focus(); input.select();
+}
+
+function openMoveInvoiceModal(id) {
+  const exp = (state.cardExpenses || []).find((item) => item.id === id);
+  if (!exp || !activePerson) return;
+  const current = invoiceMonthOf(exp);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="mv-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="mv-title">Em que fatura paga?</h2><p class="panel-kicker">${escapeHtml(exp.description)} · ${money(exp.amount)} · compra em ${formatDate(exp.date)}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="mv-form">
+      <div class="field"><label for="mv-month">Mês da fatura (quando vence)</label><input id="mv-month" name="month" type="month" value="${current}" required /></div>
+      <p class="helper-note">Hoje está na fatura de ${monthTitle(current)}. A data da compra não muda.</p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
+    </form></section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  backdrop.querySelector('#mv-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const month = String(new FormData(event.target).get('month') || '');
+    if (!/^\d{4}-\d{2}$/.test(month)) return;
+    if (month === current) { close(); return; }
+    const card = (state.cards || []).find((item) => item.id === exp.cardId);
+    if (card && month >= current && current < currentMonthKey()) { const problem = limitProblem(card, Number(exp.amount)); if (problem) { showToast(problem); return; } }
+    state.cardExpenses = state.cardExpenses.map((item) => (item.id === id ? { ...item, invoiceMonth: month } : item));
+    selectedMonth = month;
+    persist(); render(); close(); showToast(`Movido para a fatura de ${monthTitle(month)}.`);
+  });
 }
 
 function deleteCardExpense(id) {
@@ -1392,6 +1450,7 @@ function bindShellEvents() {
   document.querySelectorAll('[data-inst-edit]').forEach((el) => el.addEventListener('click', () => openInstallmentModal(el.dataset.instEdit)));
   document.querySelectorAll('[data-inst-delete]').forEach((el) => el.addEventListener('click', () => deleteInstallment(el.dataset.instDelete)));
   document.querySelectorAll('[data-card-delete]').forEach((el) => el.addEventListener('click', () => deleteCard(el.dataset.cardDelete)));
+  document.querySelectorAll('[data-cardexp-move]').forEach((el) => el.addEventListener('click', () => openMoveInvoiceModal(el.dataset.cardexpMove)));
   document.querySelectorAll('[data-cardexp-delete]').forEach((el) => el.addEventListener('click', () => deleteCardExpense(el.dataset.cardexpDelete)));
   document.querySelectorAll('[data-log-filter]').forEach((el) => el.addEventListener('click', () => { logFilter = el.dataset.logFilter; render(); }));
   document.querySelectorAll('[data-filter]').forEach((el) => el.addEventListener('click', () => { activeFilter = el.dataset.filter; render(); }));
