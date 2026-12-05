@@ -1,4 +1,4 @@
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 const META_ID_RE = /^(dep|card|cx)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -34,7 +34,7 @@ const icons = {
 
 const categoryMeta = {
   moradia: { label: 'Moradia', icon: 'home', color: '#262626', accent: '#7aa2f7' },
-  internet: { label: 'Internet e Celular', icon: 'phone', color: '#232323', accent: '#34d3b0' },
+  internet: { label: 'Internet Celular', icon: 'phone', color: '#232323', accent: '#34d3b0' },
   mercado: { label: 'Mercado', icon: 'cart', color: '#202020', accent: '#7bd88f' },
   delivery: { label: 'Delivery', icon: 'bag', color: '#222222', accent: '#f5a76b' },
   transporte: { label: 'Transporte (trabalho)', icon: 'car', color: '#2d2d2d', accent: '#b8a1f5' },
