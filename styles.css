@@ -514,7 +514,7 @@ h1 { letter-spacing: -.04em; }
 .tabbar { padding: 6px 10px; scroll-padding-inline: 10px; }
 .bank-limit-bar i { background: var(--ink); }
 .tabbar { justify-content: flex-start; }
-.transport-note { display: inline-block; margin-left: 6px; color: #b8a1f5; font-size: .82em; font-weight: 700; white-space: nowrap; }
+.transport-note { display: inline-block; margin-left: 6px; color: var(--bad); font-size: .82em; font-weight: 700; white-space: nowrap; }
 .mini-stat .transport-note { display: block; margin: 4px 0 0; font-size: 12px; }
 .recon-row .recon-value { text-align: right; }
 .recon-row .transport-note { display: block; margin: 2px 0 0; }
