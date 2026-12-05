@@ -1,4 +1,4 @@
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1208,10 +1208,11 @@ function renderMonthHeader(title = 'Visão do mês') {
 function signedMoney(value) { return value === 0 ? money(0) : `${value > 0 ? '+' : '−'}${money(Math.abs(value))}`; }
 
 function renderReconciliation(t) {
-  const row = (label, value, tone = '', strong = false) => `<div class="recon-row${strong ? ' recon-total' : ''}"><span>${label}</span><span class="recon-value ${tone}">${value}</span></div>`;
+  const row = (label, value, tone = '', strong = false, extra = '') => `<div class="recon-row${strong ? ' recon-total' : ''}"><span>${label}</span><span class="recon-value ${tone}">${value}${extra}</span></div>`;
+  const workNote = t.work > 0 ? ` <span class="transport-note">+ ${money(t.work)} Transporte</span>` : '';
   return `<section class="panel recon-panel"><div class="panel-heading"><div><h2 class="panel-title">Conta fechada de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">o caminho do dinheiro, com centavos</p></div></div>
     ${row('Entrou (salários e receitas)', money(t.income), 'amount-in')}
-    ${row('− Gastos do mês', money(t.expenses), 'amount-out')}
+    ${row('− Gastos do mês', money(t.expenses), 'amount-out', false, workNote)}
     ${row('− Transporte de trabalho', money(t.work), 'amount-out')}
     ${row('− Reserva e investimento', money(t.deposited), 'amount-info')}
     ${row('± Ajustes de saldo', signedMoney(t.adjustments), t.adjustments > 0 ? 'amount-in' : t.adjustments < 0 ? 'amount-out' : '')}
@@ -1238,14 +1239,14 @@ function renderOverview() {
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
-      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span></div></div></div>
+      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}</div></div></div>
     </section>
     ${renderReconciliation(totals)}
     <section class="metric-grid">
       ${metricCard('Contas fixas', fixed, 'recorrentes no mês', 'home', '#7aa2f7')}
       ${metricCard('Variáveis', variable, 'mercado, lazer e mais', 'trend', '#f2c14e')}
       ${metricCard('Pessoais', personal, 'limites individuais', 'heart', '#f28fb1')}
-      ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#5fd38d')}
+      ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#7aa2f7', true, 'amount-info')}
     </section>
     <div class="section-grid">
       <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2><p class="panel-kicker">os maiores pedaços do orçamento</p></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
@@ -1323,8 +1324,8 @@ function deleteDeposit(id) {
   }, 'O valor volta para o saldo livre do mês.');
 }
 
-function metricCard(label, value, detail, icon, bg, exact = true) {
-  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg}26;color:${bg}">${icons[icon]}</span></div><p class="metric-value">${exact ? money(value) : compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
+function metricCard(label, value, detail, icon, bg, exact = true, valueClass = '') {
+  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg}26;color:${bg}">${icons[icon]}</span></div><p class="metric-value ${valueClass}">${exact ? money(value) : compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
 }
 
 function paymentRow(payment) {
