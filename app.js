@@ -1,5 +1,5 @@
-const APP_VERSION = '32';
-const META_ID_RE = /^(dep|card|cx)-/;
+const APP_VERSION = '33';
+const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
 function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80 ? '#f2c14e' : '#5fd38d'; }
@@ -85,7 +85,7 @@ function readPrefMonth() {
 function savePrefMonth() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ selectedMonth })); } catch { /* preferência local opcional */ } }
 
 function emptyState() {
-  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [], deposits: [], cards: [], cardExpenses: [] };
+  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [], deposits: [], cards: [], cardExpenses: [], installments: [] };
 }
 function limitNumber(value, fallback) { return value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : fallback; }
 function viewKey(col, id) { return `${col}/${id}`; }
@@ -114,6 +114,7 @@ function rebuildState() {
   next.deposits = metaAll.filter((record) => record.id.startsWith('dep-'));
   next.cards = metaAll.filter((record) => record.id.startsWith('card-'));
   next.cardExpenses = metaAll.filter((record) => record.id.startsWith('cx-'));
+  next.installments = metaAll.filter((record) => record.id.startsWith('inst-'));
   state = next;
   lastView = snapshotView(state);
 }
@@ -122,7 +123,7 @@ function snapshotView(source) {
   const view = new Map();
   for (const col of COLLECTIONS) for (const rec of source[col]) view.set(viewKey(col, rec.id), JSON.stringify(rec));
   view.set('meta/limits', JSON.stringify({ ele: source.limits.ele, ela: source.limits.ela }));
-  for (const rec of [...(source.deposits || []), ...(source.cards || []), ...(source.cardExpenses || [])]) view.set(`meta/${rec.id}`, JSON.stringify(rec));
+  for (const rec of [...(source.deposits || []), ...(source.cards || []), ...(source.cardExpenses || []), ...(source.installments || [])]) view.set(`meta/${rec.id}`, JSON.stringify(rec));
   return view;
 }
 
@@ -164,7 +165,7 @@ function persist() {
   const byKey = new Map();
   for (const col of COLLECTIONS) for (const rec of state[col]) byKey.set(viewKey(col, rec.id), rec);
   byKey.set('meta/limits', { ele: state.limits.ele, ela: state.limits.ela });
-  for (const rec of [...(state.deposits || []), ...(state.cards || []), ...(state.cardExpenses || [])]) byKey.set(`meta/${rec.id}`, rec);
+  for (const rec of [...(state.deposits || []), ...(state.cards || []), ...(state.cardExpenses || []), ...(state.installments || [])]) byKey.set(`meta/${rec.id}`, rec);
   const ops = [];
   for (const [key, json] of wanted) if (lastView.get(key) !== json) { ops.push([key, lastView.has(key) ? 'edit' : 'add']); queueWrite(key, byKey.get(key)); }
   for (const key of lastView.keys()) if (!wanted.has(key)) { ops.push([key, 'delete']); queueWrite(key, null); }
@@ -438,7 +439,7 @@ function formatWhen(ms) {
 }
 
 const SKIP_FIELDS = ['id', 'createdBy', 'kind', 'salaryPeriod', 'at'];
-const FIELD_LABELS = { description: 'descrição', detail: 'detalhe', amount: 'valor', date: 'data', category: 'categoria', person: 'responsável', type: 'tipo', name: 'nome', caption: 'descrição', saved: 'guardado', target: 'meta', day: 'dia', done: 'pago' };
+const FIELD_LABELS = { description: 'descrição', detail: 'detalhe', amount: 'valor', date: 'data', category: 'categoria', person: 'responsável', type: 'tipo', name: 'nome', caption: 'descrição', saved: 'guardado', target: 'meta', day: 'dia', done: 'pago', bank: 'banco', last4: 'final', limit: 'limite', owner: 'titular', total: 'parcelas', startMonth: 'início' };
 
 function describeRecord(col, record) {
   const name = record.description || record.name || '';
@@ -452,7 +453,9 @@ function describeRecord(col, record) {
 
 function formatField(field, value) {
   if (value === undefined || value === null || value === '') return '—';
-  if (['amount', 'saved', 'target'].includes(field)) return money(value);
+  if (['amount', 'saved', 'target', 'limit'].includes(field)) return money(value);
+  if (field === 'bank') return bankLabel(value);
+  if (field === 'owner') return personLabel(value);
   if (field === 'category') return (categoryMeta[value] || {}).label || String(value);
   if (field === 'person') return personLabel(value);
   if (field === 'date') return formatDate(value);
@@ -480,8 +483,15 @@ function describeOp(key, kind, before, after) {
     return `Alterou os limites pessoais${parts.length ? `: ${parts.join('; ')}` : ''}`;
   }
   const cardRef = (cardId) => { const raw = after.get(`meta/${cardId}`) || before.get(`meta/${cardId}`); const c = raw ? JSON.parse(raw) : null; return c ? `${bankLabel(c.bank)} •••• ${c.last4}` : 'cartão'; };
+  if (key.startsWith('meta/inst-')) {
+    const rec = pick(kind === 'delete' ? before : after) || {};
+    const base = `parcelado “${String(rec.description || '').slice(0, 30)}” no cartão ${cardRef(rec.cardId)} (${money(rec.amount)} por mês, ${rec.total}x)`;
+    if (kind === 'edit') { const changes = diffRecords(pick(before) || {}, rec); return `Editou ${base}${changes ? `: ${changes}` : ''}`; }
+    return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} ${base}`;
+  }
   if (key.startsWith('meta/card-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
+    if (kind === 'edit') { const changes = diffRecords(pick(before) || {}, rec); return `Editou cartão ${bankLabel(rec.bank)} •••• ${rec.last4}${changes ? `: ${changes}` : ''}`; }
     return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} cartão ${bankLabel(rec.bank)} •••• ${rec.last4}`;
   }
   if (key.startsWith('meta/cx-')) {
@@ -548,8 +558,35 @@ const BANKS = {
 function bankOf(key) { return BANKS[key] || BANKS.outro; }
 function bankLabel(key) { return bankOf(key).label; }
 
+function monthIndex(key) { const [year, month] = String(key).split('-').map(Number); return year * 12 + month - 1; }
+function monthKeyFromIndex(index) { return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}`; }
+function installmentActiveIn(inst, key) { const diff = monthIndex(key) - monthIndex(inst.startMonth); return diff >= 0 && diff < Number(inst.total); }
+function installmentElapsed(inst) { const diff = monthIndex(currentMonthKey()) - monthIndex(inst.startMonth); return Math.max(0, Math.min(Number(inst.total), diff || 0)); }
+function installmentRemaining(inst) { return Number(inst.total) - installmentElapsed(inst); }
+function cardLimit(card) { const value = Number(card && card.limit); return Number.isFinite(value) && value > 0 ? value : 0; }
+function cardInstallments(cardId) { return (state.installments || []).filter((inst) => inst.cardId === cardId && Number(inst.total) > 0 && Number(inst.amount) > 0 && /^\d{4}-\d{2}$/.test(inst.startMonth)); }
+
+// Fatura do mês = gastos avulsos do mês + parcelas que caem naquele mês (+ ajustes).
 function cardTotal(cardId, monthKey) {
-  return toCents((state.cardExpenses || []).filter((exp) => exp.cardId === cardId && String(exp.date).startsWith(monthKey)).reduce((sum, exp) => sum + Number(exp.amount), 0));
+  const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && String(exp.date).startsWith(monthKey)).reduce((sum, exp) => sum + Number(exp.amount), 0);
+  const parcels = cardInstallments(cardId).filter((inst) => installmentActiveIn(inst, monthKey)).reduce((sum, inst) => sum + Number(inst.amount), 0);
+  return toCents(single + parcels);
+}
+
+// Limite usado = tudo o que ainda vai ser cobrado: parcelas restantes + gastos do mês atual em diante.
+function cardUsed(cardId, ignoreInstId = null) {
+  const current = currentMonthKey();
+  const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && String(exp.date).slice(0, 7) >= current).reduce((sum, exp) => sum + Number(exp.amount), 0);
+  const parcels = cardInstallments(cardId).filter((inst) => inst.id !== ignoreInstId).reduce((sum, inst) => sum + Number(inst.amount) * installmentRemaining(inst), 0);
+  return toCents(single + parcels);
+}
+
+function limitProblem(card, extra, ignoreInstId = null) {
+  const limit = cardLimit(card);
+  if (!limit) return '';
+  const used = cardUsed(card.id, ignoreInstId);
+  if (used + extra > limit + 0.001) return `Passa do limite: o cartão tem ${money(limit)}, ${money(used)} já comprometidos e ${money(Math.max(0, limit - used))} disponíveis. Isso soma ${money(extra)}.`;
+  return '';
 }
 
 function renderCards() {
@@ -559,13 +596,37 @@ function renderCards() {
   const allInvoices = toCents(cards.reduce((sum, card) => sum + cardTotal(card.id, selectedMonth), 0));
   const tiles = cards.map((card) => {
     const bank = bankOf(card.bank);
+    const limit = cardLimit(card); const used = cardUsed(card.id); const over = limit && used > limit;
+    const limitLine = limit ? `<span class="bank-limit"><small>Limite ${money(limit)} · usado ${money(used)} · disponível ${money(Math.max(0, limit - used))}</small><span class="bank-limit-bar"><i style="width:${Math.min(100, Math.round(used / limit * 100))}%${over ? ';background:#ff4d4d' : ''}"></i></span></span>` : '<span class="bank-limit"><small>Sem limite definido</small></span>';
     return `<button class="bank-card${selected && selected.id === card.id ? ' selected' : ''}" type="button" data-card-select="${escapeHtml(card.id)}" style="--c1:${bank.c1};--c2:${bank.c2};--fg:${bank.fg}" aria-label="Cartão ${escapeHtml(bank.label)} final ${escapeHtml(card.last4)}">
       <span class="bank-card-top"><strong class="bank-name">${escapeHtml(bank.label)}</strong><span class="bank-chip"></span></span>
       <span class="bank-number">•••• •••• •••• ${escapeHtml(String(card.last4).slice(0, 4))}</span>
-      <span class="bank-card-bottom"><span><small>Titular</small><b>${escapeHtml(personLabel(card.owner).split(' ')[0] === 'Dos' ? 'Dos dois' : personLabel(card.owner).split(' ')[0])}</b></span><span class="bank-invoice"><small>Fatura de ${monthTitle(selectedMonth)}</small><b>${money(cardTotal(card.id, selectedMonth))}</b></span></span>
+      ${limitLine}
+      <span class="bank-card-bottom"><span><small>Titular</small><b>${escapeHtml(personLabel(card.owner) === 'Dos dois' ? 'Dos dois' : personLabel(card.owner).split(' ')[0])}</b></span><span class="bank-invoice"><small>Fatura de ${monthTitle(selectedMonth)}</small><b>${money(cardTotal(card.id, selectedMonth))}</b></span></span>
     </button>`;
   }).join('');
-  const expenseRows = monthExpenses.map((exp) => `<div class="transaction-item">${iconFor(exp.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(exp.description)}</span></div><div class="transaction-meta"><span>${exp.kind === 'adjustment' ? 'Ajuste de fatura' : escapeHtml((categoryMeta[exp.category] || categoryMeta.outros).label)}</span><span>•</span><span>${exp.kind === 'adjustment' ? 'ajustado em ' : ''}${formatDate(exp.date)}</span>${exp.createdBy ? `<span>•</span><span>${escapeHtml(personLabel(exp.createdBy).split(' ')[0])}</span>` : ''}</div></div><span class="transaction-amount ${Number(exp.amount) < 0 ? 'amount-in' : 'amount-out'}">${exp.kind === 'adjustment' ? signedMoney(Number(exp.amount)) : money(exp.amount)}</span><button class="transaction-delete" data-cardexp-delete="${escapeHtml(exp.id)}" aria-label="Remover gasto do cartão">${icons.trash}</button></div>`).join('');
+  const parcelRows = selected ? cardInstallments(selected.id).filter((inst) => installmentActiveIn(inst, selectedMonth)).map((inst) => `<div class="transaction-item">${iconFor('outros')}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(inst.description)}</span></div><div class="transaction-meta"><span>Parcela ${monthIndex(selectedMonth) - monthIndex(inst.startMonth) + 1} de ${inst.total}</span><span>•</span><span>parcelado</span></div></div><span class="transaction-amount amount-out">${money(inst.amount)}</span></div>`).join('') : '';
+  const expenseRows = parcelRows + monthExpenses.map((exp) => `<div class="transaction-item">${iconFor(exp.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(exp.description)}</span></div><div class="transaction-meta"><span>${exp.kind === 'adjustment' ? 'Ajuste de fatura' : escapeHtml((categoryMeta[exp.category] || categoryMeta.outros).label)}</span><span>•</span><span>${exp.kind === 'adjustment' ? 'ajustado em ' : ''}${formatDate(exp.date)}</span>${exp.createdBy ? `<span>•</span><span>${escapeHtml(personLabel(exp.createdBy).split(' ')[0])}</span>` : ''}</div></div><span class="transaction-amount ${Number(exp.amount) < 0 ? 'amount-in' : 'amount-out'}">${exp.kind === 'adjustment' ? signedMoney(Number(exp.amount)) : money(exp.amount)}</span><button class="transaction-delete" data-cardexp-delete="${escapeHtml(exp.id)}" aria-label="Remover gasto do cartão">${icons.trash}</button></div>`).join('');
+  let installmentPanel = '';
+  if (selected) {
+    const list = cardInstallments(selected.id);
+    const rows = list.map((inst) => {
+      const remaining = installmentRemaining(inst);
+      const end = monthKeyFromIndex(monthIndex(inst.startMonth) + Number(inst.total) - 1);
+      return `<div class="salary-row"><div><strong>${escapeHtml(inst.description)}</strong><small>${money(inst.amount)} por mês · ${remaining ? `${remaining} ${remaining === 1 ? 'parcela restante' : 'parcelas restantes'} · termina em ${monthTitle(end)}` : 'quitado'}${remaining ? ` · ${money(Number(inst.amount) * remaining)} a pagar` : ''}</small></div><button class="link-button" data-inst-edit="${escapeHtml(inst.id)}">editar</button><button class="link-button" data-inst-delete="${escapeHtml(inst.id)}">remover</button></div>`;
+    }).join('');
+    const startIdx = monthIndex(currentMonthKey());
+    const upcoming = [];
+    for (let i = 0; i < 24; i += 1) { const key = monthKeyFromIndex(startIdx + i); const sum = toCents(list.filter((inst) => installmentActiveIn(inst, key)).reduce((total, inst) => total + Number(inst.amount), 0)); if (sum > 0) upcoming.push([key, sum]); }
+    const projection = upcoming.length ? `<p class="panel-kicker" style="margin:14px 0 6px">Quanto vem das parcelas em cada mês</p>${upcoming.map(([key, sum]) => `<div class="recon-row"><span>${monthTitle(key)}</span><span class="recon-value amount-out">${money(sum)}</span></div>`).join('')}` : '';
+    installmentPanel = `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Parcelados no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2><p class="panel-kicker">valor por mês e parcelas restantes, a partir de ${monthTitle(currentMonthKey())}</p></div>${icons.plus}</div>
+      <div class="salary-list">${rows || '<p class="helper-note">Nenhum parcelado neste cartão.</p>'}</div>${projection}
+      <form id="inst-form" style="margin-top:14px">
+        <div class="field"><label for="inst-description">O que está parcelado?</label><input id="inst-description" name="description" maxlength="120" placeholder="Ex.: celular, geladeira" required /></div>
+        <div class="form-row"><div class="field"><label for="inst-amount">Valor por mês</label><input id="inst-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="inst-count">Parcelas restantes</label><input id="inst-count" name="count" type="number" min="1" max="120" step="1" inputmode="numeric" placeholder="6" required /></div></div>
+        <button class="form-submit" type="submit">Adicionar parcelado</button>
+      </form></section>`;
+  }
   const detail = selected ? `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Gasto no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2><p class="panel-kicker">entra na fatura do mês da data escolhida</p></div>${icons.plus}</div>
       <form id="cardexp-form">
         <div class="field"><label for="cx-description">O que foi?</label><input id="cx-description" name="description" maxlength="120" placeholder="Ex.: mercado, assinatura" required /></div>
@@ -573,7 +634,8 @@ function renderCards() {
         <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
-    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Fatura de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)} · ${money(cardTotal(selected.id, selectedMonth))}</p></div><button class="link-button" data-card-delete="${escapeHtml(selected.id)}">remover cartão</button></div><button class="soft-button" type="button" data-invoice-adjust="${escapeHtml(selected.id)}" style="margin:4px 0 10px">${icons.sliders} Alterar valor da fatura</button><div class="transaction-list">${expenseRows || '<p class="helper-note">Nenhum gasto neste cartão no mês.</p>'}</div></section>` : '';
+    ${installmentPanel}
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Fatura de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)} · ${money(cardTotal(selected.id, selectedMonth))}</p></div><span><button class="link-button" data-card-edit="${escapeHtml(selected.id)}">editar cartão</button> <button class="link-button" data-card-delete="${escapeHtml(selected.id)}">remover</button></span></div><button class="soft-button" type="button" data-invoice-adjust="${escapeHtml(selected.id)}" style="margin:4px 0 10px">${icons.sliders} Alterar valor da fatura</button><div class="transaction-list">${expenseRows || '<p class="helper-note">Nada na fatura deste mês.</p>'}</div></section>` : '';
   return `<div class="view">${renderMonthHeader('Cartões')}
     <section class="metric-grid">
       ${metricCard('Faturas do mês', allInvoices, 'soma de todos os cartões', 'wallet', '#ff6b6b', true)}
@@ -581,22 +643,59 @@ function renderCards() {
     </section>
     <div class="bank-grid">${tiles || '<p class="helper-note">Nenhum cartão ainda. Adicione o primeiro abaixo.</p>'}</div>
     ${detail}
-    <section class="form-card"><div class="panel-heading"><div><h2 class="panel-title">Adicionar cartão</h2><p class="panel-kicker">só o banco e os 4 últimos dígitos</p></div>${icons.plus}</div>
+    <section class="form-card"><div class="panel-heading"><div><h2 class="panel-title">Adicionar cartão</h2><p class="panel-kicker">banco, 4 últimos dígitos e limite</p></div>${icons.plus}</div>
       <form id="card-form">
         <div class="form-row"><div class="field"><label for="card-bank">Banco</label><select id="card-bank" name="bank">${Object.entries(BANKS).map(([key, bank]) => `<option value="${key}">${bank.label}</option>`).join('')}</select></div><div class="field"><label for="card-last4">Últimos 4 dígitos</label><input id="card-last4" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" required /></div></div>
-        <div class="field"><label for="card-owner">Titular</label><select id="card-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === activePerson ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
-        <p class="helper-note">Os gastos do cartão ficam na fatura e não descontam do saldo livre até vocês lançarem o pagamento da fatura.</p>
+        <div class="form-row"><div class="field"><label for="card-limit">Limite do cartão (opcional)</label><input id="card-limit" name="limit" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 500,00" /></div><div class="field"><label for="card-owner">Titular</label><select id="card-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === activePerson ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div></div>
+        <p class="helper-note">O limite usado soma as parcelas que ainda faltam e os gastos do mês atual em diante. O site não deixa lançar nada que passe do limite.</p>
         <button class="form-submit" type="submit">Adicionar cartão</button>
       </form></section></div>`;
 }
 
+function parseLimit(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return 0;
+  const number = Math.round(Number(text) * 100) / 100;
+  return Number.isFinite(number) && number >= 0 && number <= 1000000000 ? number : NaN;
+}
+
 function addCard(formData) {
   if (!activePerson) return;
-  const bank = formData.get('bank'); const last4 = String(formData.get('last4') || '').trim(); const owner = formData.get('owner');
-  if (!Object.hasOwn(BANKS, bank) || !/^\d{4}$/.test(last4) || !['compartilhado', 'ele', 'ela'].includes(owner)) { showToast('Confira o banco e os 4 últimos dígitos.'); return; }
-  const card = { id: newRecordId('card'), bank, last4, owner, createdBy: activePerson };
+  const bank = formData.get('bank'); const last4 = String(formData.get('last4') || '').trim(); const owner = formData.get('owner'); const limit = parseLimit(formData.get('limit'));
+  if (!Object.hasOwn(BANKS, bank) || !/^\d{4}$/.test(last4) || !['compartilhado', 'ele', 'ela'].includes(owner) || Number.isNaN(limit)) { showToast('Confira o banco, os 4 últimos dígitos e o limite.'); return; }
+  const card = { id: newRecordId('card'), bank, last4, owner, limit, createdBy: activePerson };
   state.cards = [...(state.cards || []), card]; selectedCardId = card.id;
   persist(); render(); showToast(`Cartão ${bankLabel(bank)} •••• ${last4} adicionado.`);
+}
+
+function openCardModal(cardId) {
+  const card = (state.cards || []).find((item) => item.id === cardId);
+  if (!card || !activePerson) return;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="cardedit-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="cardedit-title">Editar cartão</h2><p class="panel-kicker">já comprometido: ${money(cardUsed(card.id))}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="cardedit-form">
+      <div class="form-row"><div class="field"><label for="ce-bank">Banco</label><select id="ce-bank" name="bank">${Object.entries(BANKS).map(([key, bank]) => `<option value="${key}" ${key === card.bank ? 'selected' : ''}>${bank.label}</option>`).join('')}</select></div><div class="field"><label for="ce-last4">Últimos 4 dígitos</label><input id="ce-last4" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="${escapeHtml(card.last4)}" required /></div></div>
+      <div class="form-row"><div class="field"><label for="ce-limit">Limite (R$)</label><input id="ce-limit" name="limit" type="number" min="0" step="0.01" inputmode="decimal" value="${cardLimit(card) || ''}" placeholder="sem limite" /></div><div class="field"><label for="ce-owner">Titular</label><select id="ce-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === card.owner ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div></div>
+      <p class="helper-note" id="ce-error" role="alert"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
+    </form></section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  backdrop.querySelector('#cardedit-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    const bank = form.get('bank'); const last4 = String(form.get('last4') || '').trim(); const owner = form.get('owner'); const limit = parseLimit(form.get('limit'));
+    const error = backdrop.querySelector('#ce-error');
+    if (!Object.hasOwn(BANKS, bank) || !/^\d{4}$/.test(last4) || !['compartilhado', 'ele', 'ela'].includes(owner) || Number.isNaN(limit)) { error.textContent = 'Confira o banco, os 4 últimos dígitos e o limite.'; return; }
+    const used = cardUsed(card.id);
+    if (limit && used > limit + 0.001) { error.textContent = `O limite não pode ser menor que o já comprometido (${money(used)}).`; return; }
+    state.cards = state.cards.map((item) => (item.id === card.id ? { ...item, bank, last4, owner, limit } : item));
+    persist(); render(); close(); showToast('Cartão atualizado.');
+  });
 }
 
 function addCardExpense(formData) {
@@ -607,9 +706,73 @@ function addCardExpense(formData) {
   const amount = Math.round(Number(formData.get('amount')) * 100) / 100;
   const date = formData.get('date'); const category = formData.get('category');
   if (!description || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date) || !Object.hasOwn(categoryMeta, category) || category === 'ajuste') { showToast('Confira a descrição, o valor e a data.'); return; }
+  if (date.slice(0, 7) >= currentMonthKey()) { const problem = limitProblem(card, amount); if (problem) { showToast(problem); return; } }
   state.cardExpenses = [...(state.cardExpenses || []), { id: newRecordId('cx'), cardId: card.id, description, amount, date, category, createdBy: activePerson }];
   selectedMonth = date.slice(0, 7); selectedCardId = card.id;
   persist(); render(); showToast(`${money(amount)} na fatura ${bankLabel(card.bank)} •••• ${card.last4} de ${monthTitle(selectedMonth)}: ${money(cardTotal(card.id, selectedMonth))}.`);
+}
+
+function selectedCard() { return (state.cards || []).find((item) => item.id === (selectedCardId || (state.cards[0] || {}).id)); }
+
+function addInstallment(formData) {
+  const card = selectedCard();
+  if (!activePerson || !card) return;
+  const description = String(formData.get('description') || '').trim().slice(0, 120);
+  const amount = Math.round(Number(formData.get('amount')) * 100) / 100;
+  const count = Math.round(Number(formData.get('count')));
+  if (!description || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !Number.isInteger(count) || count < 1 || count > 120) { showToast('Confira a descrição, o valor por mês e as parcelas.'); return; }
+  const problem = limitProblem(card, amount * count);
+  if (problem) { showToast(`${count} parcelas de ${money(amount)} somam ${money(amount * count)}. ${problem}`); return; }
+  state.installments = [...(state.installments || []), { id: newRecordId('inst'), cardId: card.id, description, amount, startMonth: currentMonthKey(), total: count, createdBy: activePerson }];
+  persist(); render(); showToast(`Parcelado adicionado: ${count} × ${money(amount)}.`);
+}
+
+function openInstallmentModal(instId) {
+  const inst = (state.installments || []).find((item) => item.id === instId);
+  const card = inst && (state.cards || []).find((item) => item.id === inst.cardId);
+  if (!inst || !card || !activePerson) return;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="instedit-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="instedit-title">Editar parcelado</h2><p class="panel-kicker">${escapeHtml(inst.description)} · ${installmentElapsed(inst)} de ${inst.total} já cobradas</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="instedit-form">
+      <div class="field"><label for="ie-description">Descrição</label><input id="ie-description" name="description" maxlength="120" value="${escapeHtml(inst.description)}" required /></div>
+      <div class="form-row"><div class="field"><label for="ie-amount">Valor por mês</label><input id="ie-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${Number(inst.amount).toFixed(2)}" required /></div><div class="field"><label for="ie-count">Parcelas restantes</label><input id="ie-count" name="count" type="number" min="1" max="120" step="1" inputmode="numeric" value="${Math.max(1, installmentRemaining(inst))}" required /></div></div>
+      <p class="helper-note">As parcelas restantes contam a partir de ${monthTitle(currentMonthKey())}. Se você mudar o valor, os meses que já passaram continuam com o valor antigo.</p>
+      <p class="helper-note" id="ie-error" role="alert"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
+    </form></section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  backdrop.querySelector('#instedit-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = new FormData(event.target);
+    const description = String(form.get('description') || '').trim().slice(0, 120);
+    const amount = Math.round(Number(form.get('amount')) * 100) / 100;
+    const count = Math.round(Number(form.get('count')));
+    const error = backdrop.querySelector('#ie-error');
+    if (!description || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !Number.isInteger(count) || count < 1 || count > 120) { error.textContent = 'Confira a descrição, o valor por mês e as parcelas.'; return; }
+    const problem = limitProblem(card, amount * count, inst.id);
+    if (problem) { error.textContent = `${count} parcelas de ${money(amount)} somam ${money(amount * count)}. ${problem}`; return; }
+    const elapsed = installmentElapsed(inst);
+    if (elapsed === 0) {
+      state.installments = state.installments.map((item) => (item.id === inst.id ? { ...item, description, amount, total: count } : item));
+    } else if (amount === Number(inst.amount)) {
+      state.installments = state.installments.map((item) => (item.id === inst.id ? { ...item, description, total: elapsed + count } : item));
+    } else {
+      const fresh = { id: newRecordId('inst'), cardId: card.id, description, amount, startMonth: currentMonthKey(), total: count, createdBy: activePerson };
+      state.installments = [...state.installments.map((item) => (item.id === inst.id ? { ...item, total: elapsed } : item)), fresh];
+    }
+    persist(); render(); close(); showToast('Parcelado atualizado.');
+  });
+}
+
+function deleteInstallment(id) {
+  const inst = (state.installments || []).find((item) => item.id === id);
+  if (!inst) return;
+  askConfirm(`Remover o parcelado “${inst.description}”?`, 'Remover', () => { state.installments = state.installments.filter((item) => item.id !== id); persist(); render(); showToast('Parcelado removido.'); }, 'Ele some de todas as faturas, inclusive das já passadas.');
 }
 
 function applyInvoiceAdjustment(card, target) {
@@ -663,13 +826,14 @@ function deleteCardExpense(id) {
 function deleteCard(id) {
   const card = (state.cards || []).find((item) => item.id === id);
   if (!card) return;
-  const count = (state.cardExpenses || []).filter((exp) => exp.cardId === id).length;
+  const count = (state.cardExpenses || []).filter((exp) => exp.cardId === id).length + (state.installments || []).filter((inst) => inst.cardId === id).length;
   askConfirm(`Remover o cartão ${bankLabel(card.bank)} •••• ${card.last4}?`, 'Remover cartão', () => {
     state.cards = state.cards.filter((item) => item.id !== id);
     state.cardExpenses = state.cardExpenses.filter((exp) => exp.cardId !== id);
+    state.installments = (state.installments || []).filter((inst) => inst.cardId !== id);
     if (selectedCardId === id) selectedCardId = null;
     persist(); render(); showToast('Cartão removido.');
-  }, count ? `Os ${count} gasto(s) lançados nele também serão removidos.` : '');
+  }, count ? `Os ${count} lançamento(s) deste cartão (gastos e parcelados) também serão removidos.` : '');
 }
 
 let logFilter = 'todos';
@@ -1222,6 +1386,11 @@ function bindShellEvents() {
   if (cardExpForm) cardExpForm.addEventListener('submit', (event) => { event.preventDefault(); addCardExpense(new FormData(cardExpForm)); });
   document.querySelectorAll('[data-card-select]').forEach((el) => el.addEventListener('click', () => { selectedCardId = el.dataset.cardSelect; render(); }));
   document.querySelectorAll('[data-invoice-adjust]').forEach((el) => el.addEventListener('click', () => openInvoiceModal(el.dataset.invoiceAdjust)));
+  const instForm = document.querySelector('#inst-form');
+  if (instForm) instForm.addEventListener('submit', (event) => { event.preventDefault(); addInstallment(new FormData(instForm)); });
+  document.querySelectorAll('[data-card-edit]').forEach((el) => el.addEventListener('click', () => openCardModal(el.dataset.cardEdit)));
+  document.querySelectorAll('[data-inst-edit]').forEach((el) => el.addEventListener('click', () => openInstallmentModal(el.dataset.instEdit)));
+  document.querySelectorAll('[data-inst-delete]').forEach((el) => el.addEventListener('click', () => deleteInstallment(el.dataset.instDelete)));
   document.querySelectorAll('[data-card-delete]').forEach((el) => el.addEventListener('click', () => deleteCard(el.dataset.cardDelete)));
   document.querySelectorAll('[data-cardexp-delete]').forEach((el) => el.addEventListener('click', () => deleteCardExpense(el.dataset.cardexpDelete)));
   document.querySelectorAll('[data-log-filter]').forEach((el) => el.addEventListener('click', () => { logFilter = el.dataset.logFilter; render(); }));

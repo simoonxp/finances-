@@ -430,3 +430,8 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 .bank-card b { display: block; font-size: 14px; font-weight: 900; }
 .bank-invoice { text-align: right; }
 .bank-invoice b { font-family: 'DM Mono', monospace; }
+
+.bank-limit { display: block; }
+.bank-limit small { font-size: 11px; font-weight: 700; opacity: .9; }
+.bank-limit-bar { display: block; height: 5px; margin-top: 6px; border-radius: 999px; background: rgba(255,255,255,.3); overflow: hidden; }
+.bank-limit-bar i { display: block; height: 100%; border-radius: inherit; background: #ffffff; }
