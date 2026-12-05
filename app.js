@@ -1,4 +1,7 @@
-const APP_VERSION = '26';
+const APP_VERSION = '27';
+const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
+function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
+function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80 ? '#f2c14e' : '#5fd38d'; }
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
@@ -285,14 +288,14 @@ function profileEmail(person) {
 function renderLogin() {
   const chosen = loginProfile && profileEmail(loginProfile) ? loginProfile : null;
   const body = chosen ? `
-    <div class="profile-option" style="cursor:default"><span class="profile-avatar">${personInitials(chosen)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(chosen))}</strong><small>Perfil escolhido</small></span><button class="link-button" type="button" id="login-switch">trocar</button></div>
+    <div class="profile-option" style="cursor:default"><span class="profile-avatar" style="${avatarStyle(chosen)}">${personInitials(chosen)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(chosen))}</strong><small>Perfil escolhido</small></span><button class="link-button" type="button" id="login-switch">trocar</button></div>
     <form id="login-form" class="login-form">
       <input class="visually-hidden" type="text" name="username" autocomplete="username" value="${escapeHtml(profileEmail(chosen))}" tabindex="-1" aria-hidden="true" readonly />
       <div class="field"><label for="login-password">Senha</label><input id="login-password" name="password" type="password" autocomplete="current-password" required /></div>
       <p class="form-error" id="login-error" role="alert"></p>
       <button class="form-submit" type="submit" id="login-submit">Entrar</button>
     </form>` : `
-    <div class="profile-options">${Object.keys(peopleNames).filter((person) => profileEmail(person)).map((person) => `<button class="profile-option" type="button" data-login-profile="${person}"><span class="profile-avatar">${personInitials(person)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(person))}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
+    <div class="profile-options">${Object.keys(peopleNames).filter((person) => profileEmail(person)).map((person) => `<button class="profile-option" type="button" data-login-profile="${person}"><span class="profile-avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(person))}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
     <p class="form-error" id="login-error" role="alert"></p>`;
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
     <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
@@ -502,7 +505,7 @@ function renderPeople() {
     const entries = logEntries.filter((entry) => entry.person === person).slice(0, 30);
     const logHtml = openLogFor === person ? `<div class="log-list" aria-label="Registro de ${escapeHtml(personLabel(person))}">${entries.length ? entries.map((entry) => `<div class="log-item"><span class="log-when">${escapeHtml(formatWhen(entry.at))}</span><span class="log-text">${escapeHtml(entry.text)}</span></div>`).join('') : '<p class="helper-note">Nenhuma atividade registrada ainda.</p>'}</div>` : '';
     const own = person === activePerson ? `<button class="secondary-button" data-people-password>Trocar senha</button><button class="secondary-button" data-people-signout>Sair</button>` : '';
-    return `<section class="panel people-card"><div class="person-top"><span class="avatar">${personInitials(person)}</span><div class="people-name"><p class="person-name">${personLabel(person)}${person === activePerson ? ' (você)' : ''}</p><p class="person-desc">${escapeHtml(when)}</p></div><span class="sync-badge" data-person-badge data-state="${online ? 'online' : 'offline-person'}">${status}</span></div>
+    return `<section class="panel people-card"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div class="people-name"><p class="person-name">${personLabel(person)}${person === activePerson ? ' (você)' : ''}</p><p class="person-desc">${escapeHtml(when)}</p></div><span class="sync-badge" data-person-badge data-state="${online ? 'online' : 'offline-person'}">${status}</span></div>
       <div class="modal-actions people-actions"><button class="secondary-button" data-people-log="${person}" aria-expanded="${openLogFor === person}">${openLogFor === person ? 'Ocultar registro' : 'Ver registro'}</button><button class="secondary-button" data-people-share="${person}">${icons.upload} Compartilhar</button>${own}</div>${logHtml}</section>`;
   }).join('');
   return `<section class="view"><div class="month-row"><div><p class="eyebrow">quem usa o orçamento</p><h1>Pessoas</h1></div></div>${cards}<p class="helper-note">O registro mostra quando cada um entrou e o que adicionou, editou ou removeu.</p></section>`;
@@ -513,7 +516,8 @@ let logFilter = 'todos';
 function renderLog() {
   const entries = logEntries.filter((entry) => logFilter === 'todos' || entry.person === logFilter);
   const chips = [['todos', 'Tudo'], ['ele', personLabel('ele').split(' ')[0]], ['ela', personLabel('ela').split(' ')[0]]].map(([key, label]) => `<button class="filter-chip ${logFilter === key ? 'active' : ''}" data-log-filter="${key}">${label}</button>`).join('');
-  const rows = entries.map((entry) => `<div class="log-entry"><span class="avatar">${personInitials(entry.person)}</span><div class="log-entry-main"><p class="log-entry-text">${escapeHtml(entry.text)}</p><p class="log-entry-meta">${escapeHtml(personLabel(entry.person))} · ${escapeHtml(formatWhen(entry.at))}</p></div></div>`).join('');
+  const tone = (text) => /^Removeu/.test(text) ? 'bad' : /^Adicionou/.test(text) ? 'good' : /^(Editou|Alterou|Trocou|Importou|\d+ alterações)/.test(text) ? 'warn' : 'muted';
+  const rows = entries.map((entry) => `<div class="log-entry" data-tone="${tone(entry.text)}"><span class="avatar" style="${avatarStyle(entry.person)}">${personInitials(entry.person)}</span><div class="log-entry-main"><p class="log-entry-text">${escapeHtml(entry.text)}</p><p class="log-entry-meta">${escapeHtml(personLabel(entry.person))} · ${escapeHtml(formatWhen(entry.at))}</p></div></div>`).join('');
   return `<section class="view"><div class="month-row"><div><p class="eyebrow">tudo o que foi feito, e por quem</p><h1>Log</h1></div></div>
     <div class="transaction-toolbar"><div class="filter-row">${chips}</div></div>
     <section class="panel log-panel">${rows || '<p class="helper-note">Nenhuma ação registrada ainda.</p>'}</section>
@@ -752,7 +756,7 @@ function renderShell(content) {
           <button class="icon-button" data-action="import" aria-label="Importar backup">${icons.upload}</button>
         </div>
       </header>
-      <div class="identity-strip"><span class="identity-person"><span class="avatar">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="version-chip" title="Versão do site">v${APP_VERSION}</span><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span></span></div>
+      <div class="identity-strip"><span class="identity-person"><span class="avatar" style="${avatarStyle(activePerson)}">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="version-chip" title="Versão do site">v${APP_VERSION}</span><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span></span></div>
       <main class="page">${emptyNotice()}${content}</main>
       <nav class="tabbar" aria-label="Navegação principal">
         ${tabs.map(([id, icon, label]) => `<button class="tab ${activeView === id ? 'active' : ''}" data-view="${id}">${icon}<span>${label}</span></button>`).join('')}
@@ -781,7 +785,7 @@ function renderPersonChooser() {
     <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
     <p class="eyebrow">orçamento a dois</p><h1 id="profile-title">Quem está usando?</h1>
     <p class="profile-intro">Escolha seu nome para organizar os gastos pessoais.</p>
-    <div class="profile-options">${Object.keys(peopleNames).map((person) => `<button class="profile-option" data-select-person="${person}"><span class="profile-avatar">${personInitials(person)}</span><span class="profile-option-copy"><strong>${personLabel(person)}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
+    <div class="profile-options">${Object.keys(peopleNames).map((person) => `<button class="profile-option" data-select-person="${person}"><span class="profile-avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><span class="profile-option-copy"><strong>${personLabel(person)}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
     <p class="helper-note">Escolha local, sem senha. O orçamento é compartilhado neste aparelho; cada um tem sua aba Pessoal.</p>
   </section></main>`;
   document.querySelectorAll('[data-select-person]').forEach((button) => button.addEventListener('click', () => selectPerson(button.dataset.selectPerson)));
@@ -819,14 +823,14 @@ function renderMonthHeader(title = 'Visão do mês') {
 function signedMoney(value) { return value === 0 ? money(0) : `${value > 0 ? '+' : '−'}${money(Math.abs(value))}`; }
 
 function renderReconciliation(t) {
-  const row = (label, value, strong = false) => `<div class="recon-row${strong ? ' recon-total' : ''}"><span>${label}</span><span class="recon-value">${value}</span></div>`;
+  const row = (label, value, tone = '', strong = false) => `<div class="recon-row${strong ? ' recon-total' : ''}"><span>${label}</span><span class="recon-value ${tone}">${value}</span></div>`;
   return `<section class="panel recon-panel"><div class="panel-heading"><div><h2 class="panel-title">Conta fechada de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">o caminho do dinheiro, com centavos</p></div></div>
-    ${row('Entrou (salários e receitas)', money(t.income))}
-    ${row('− Gastos do mês', money(t.expenses))}
-    ${row('− Transporte de trabalho', money(t.work))}
-    ${row('− Reserva e investimento', money(t.deposited))}
-    ${row('± Ajustes de saldo', signedMoney(t.adjustments))}
-    ${row('= Livre agora', money(t.available), true)}
+    ${row('Entrou (salários e receitas)', money(t.income), 'amount-in')}
+    ${row('− Gastos do mês', money(t.expenses), 'amount-out')}
+    ${row('− Transporte de trabalho', money(t.work), 'amount-out')}
+    ${row('− Reserva e investimento', money(t.deposited), 'amount-info')}
+    ${row('± Ajustes de saldo', signedMoney(t.adjustments), t.adjustments > 0 ? 'amount-in' : t.adjustments < 0 ? 'amount-out' : '')}
+    ${row('= Livre agora', money(t.available), t.available < 0 ? 'amount-out' : 'amount-in', true)}
     <p class="helper-note">Entrou − gastos − transporte de trabalho − reserva e investimento ± ajustes = livre. Os ajustes ficam separados para não misturar com o que entrou e saiu de verdade.</p></section>`;
 }
 
@@ -846,21 +850,21 @@ function renderOverview() {
     ${renderMonthHeader('Orçamento conjunto')}
     <section class="hero-card">
       <div class="hero-copy">
-        <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
+        <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
-      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value">${money(expenses)}</span></div></div></div>
+      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span></div></div></div>
     </section>
     ${renderReconciliation(totals)}
     <section class="metric-grid">
-      ${metricCard('Contas fixas', fixed, 'recorrentes no mês', 'home', '#242424')}
-      ${metricCard('Variáveis', variable, 'mercado, lazer e mais', 'trend', '#202020')}
-      ${metricCard('Pessoais', personal, 'limites individuais', 'heart', '#292929')}
-      ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#262626')}
+      ${metricCard('Contas fixas', fixed, 'recorrentes no mês', 'home', '#7aa2f7')}
+      ${metricCard('Variáveis', variable, 'mercado, lazer e mais', 'trend', '#f2c14e')}
+      ${metricCard('Pessoais', personal, 'limites individuais', 'heart', '#f28fb1')}
+      ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#5fd38d')}
     </section>
     <div class="section-grid">
       <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2><p class="panel-kicker">os maiores pedaços do orçamento</p></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
-      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2><p class="panel-kicker">liberdade sem perder o combinado</p></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastos pessoais</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%"></span></div></div>`; }).join('')}</div></section>
+      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2><p class="panel-kicker">liberdade sem perder o combinado</p></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastos pessoais</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%;background:${usageColor(percent)}"></span></div></div>`; }).join('')}</div></section>
         <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Próximos pagamentos</h2><p class="panel-kicker">para o mês seguir tranquilo</p></div><button class="link-button" data-action="edit-payments">Editar pagamentos</button></div><div class="payment-list">${state.payments.slice().sort((a, b) => a.day - b.day).slice(0, 3).map(paymentRow).join('')}</div></section></div>
     </div>
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Metas que vocês escolheram</h2><p class="panel-kicker">cada pequeno passo soma</p></div><button class="link-button" data-action="edit-goals">Editar metas</button></div><div class="goal-list">${state.goals.map(goalCard).join('')}</div></section>
@@ -890,13 +894,13 @@ function renderReserves() {
   const monthKeys = new Set((state.deposits || []).map((dep) => String(dep.date).slice(0, 7)));
   const months = [...monthKeys].filter((key) => /^\d{4}-\d{2}$/.test(key)).sort((a, b) => b.localeCompare(a)).slice(0, 12).map((key) => [key, bucketTotals(key)]).filter(([, t]) => t.reserva > 0 || t.investimento > 0);
   const monthLabel = (key) => { const [year, mm] = key.split('-'); return `${monthNames[Number(mm) - 1]} de ${year}`; };
-  const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${bucketLabel(dep.bucket)}</strong><small>${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value">${money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
+  const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${bucketLabel(dep.bucket)}</strong><small>${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value" style="color:${dep.bucket === 'reserva' ? '#7aa2f7' : '#5fd38d'}">${money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
   return `<div class="view">${renderMonthHeader('Reserva e investimento')}
     <section class="metric-grid">
-      ${metricCard('Reserva', all.reserva, 'total guardado', 'wallet', '#262626', true)}
-      ${metricCard('Investimento', all.investimento, 'total investido', 'trend', '#242424', true)}
-      ${metricCard('Reserva no mês', month.reserva, 'adicionado neste mês', 'target', '#292929', true)}
-      ${metricCard('Invest. no mês', month.investimento, 'adicionado neste mês', 'trend', '#202020', true)}
+      ${metricCard('Reserva', all.reserva, 'total guardado', 'wallet', '#7aa2f7', true)}
+      ${metricCard('Investimento', all.investimento, 'total investido', 'trend', '#5fd38d', true)}
+      ${metricCard('Reserva no mês', month.reserva, 'adicionado neste mês', 'target', '#7aa2f7', true)}
+      ${metricCard('Invest. no mês', month.investimento, 'adicionado neste mês', 'trend', '#5fd38d', true)}
     </section>
     <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2><p class="panel-kicker">tudo aqui é lançado à mão</p></div>${icons.plus}</div>
       <form id="deposit-form">
@@ -935,7 +939,7 @@ function deleteDeposit(id) {
 }
 
 function metricCard(label, value, detail, icon, bg, exact = true) {
-  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg};color:var(--ink)">${icons[icon]}</span></div><p class="metric-value">${exact ? money(value) : compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
+  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg}26;color:${bg}">${icons[icon]}</span></div><p class="metric-value">${exact ? money(value) : compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
 }
 
 function paymentRow(payment) {
@@ -945,7 +949,7 @@ function paymentRow(payment) {
 
 function goalCard(goal) {
   const percent = Math.min(100, Math.round((goal.saved / goal.target) * 100));
-  return `<div class="goal-card"><div class="goal-head"><div><p class="goal-name">${escapeHtml(goal.name)}</p><p class="goal-caption">${escapeHtml(goal.caption)}</p></div><span class="goal-percent">${percent}%</span></div><div class="progress-track"><div class="progress-fill ${goal.id === 'goal-2' ? 'sage' : ''}" style="width:${percent}%"></div></div><div class="goal-footer"><span>${money(goal.saved)} guardados</span><span>${money(goal.target)} alvo</span></div></div>`;
+  return `<div class="goal-card"><div class="goal-head"><div><p class="goal-name">${escapeHtml(goal.name)}</p><p class="goal-caption">${escapeHtml(goal.caption)}</p></div><span class="goal-percent">${percent}%</span></div><div class="progress-track"><div class="progress-fill" style="width:${percent}%;background:#5fd38d"></div></div><div class="goal-footer"><span>${money(goal.saved)} guardados</span><span>${money(goal.target)} alvo</span></div></div>`;
 }
 
 function renderTransactions() {
@@ -973,7 +977,7 @@ function renderPersonal() {
 
 function transactionItem(tx) {
   const meta = categoryMeta[tx.category] || categoryMeta.outros;
-  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span>${isWorkTransport(tx) ? '<span>•</span><span>fora dos gastos, sai do saldo</span>' : isAdjustmentTx(tx) ? '<span>•</span><span>ajuste de saldo</span>' : ''}</div></div><span class="transaction-amount">${money(tx.amount)}</span><button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button></div>`;
+  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span>${isWorkTransport(tx) ? '<span>•</span><span>fora dos gastos, sai do saldo</span>' : isAdjustmentTx(tx) ? '<span>•</span><span>ajuste de saldo</span>' : ''}</div></div><span class="transaction-amount amount-out">${money(tx.amount)}</span><button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button></div>`;
 }
 
 function defaultDateForMonth() {
@@ -1018,7 +1022,7 @@ function renderIncomeSection() {
   const incomes = state.incomes.filter((income) => income.date.startsWith(selectedMonth));
   return `<section class="form-card salary-section"><div class="panel-heading"><div><h2 class="panel-title">Salários e receita do mês</h2><p class="panel-kicker">cada entrada somada ao orçamento</p></div>${icons.wallet}</div>
     <button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button>
-    <div class="salary-list">${incomes.length ? incomes.slice().sort((a, b) => b.date.localeCompare(a.date)).map((income) => `<div class="salary-row"><div><strong>${escapeHtml(income.description)}</strong><small>${personLabel(income.person)} · ${salaryDateLabel(income)}</small></div><span class="salary-value">${money(income.amount)}</span></div>`).join('') : '<p class="helper-note">Nenhum salário ou receita cadastrado neste mês.</p>'}</div>
+    <div class="salary-list">${incomes.length ? incomes.slice().sort((a, b) => b.date.localeCompare(a.date)).map((income) => `<div class="salary-row"><div><strong>${escapeHtml(income.description)}</strong><small>${personLabel(income.person)} · ${salaryDateLabel(income)}</small></div><span class="salary-value amount-in">${money(income.amount)}</span></div>`).join('') : '<p class="helper-note">Nenhum salário ou receita cadastrado neste mês.</p>'}</div>
     <form id="income-form"><div class="field"><label for="income">Total que entrou</label><input id="income" name="income" type="number" min="0" step="0.01" value="${monthIncome()}" required /></div><p class="helper-note">O ajuste do total preserva os salários cadastrados e registra somente a diferença no orçamento conjunto.</p><button class="form-submit" type="submit">Atualizar receita</button></form>
   </section>`;
 }

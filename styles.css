@@ -398,3 +398,22 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 .recon-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .recon-total { border-bottom: 0; border-top: 2px solid var(--ink); margin-top: 4px; padding-top: 12px; font-weight: 800; font-size: 15px; }
 .ghost-light svg { width: 17px; height: 17px; flex: 0 0 auto; }
+
+/* Cores de apoio: verde = entra, vermelho = sai, azul = reserva, amarelo = atenção */
+:root { --good: #5fd38d; --bad: #ff6b6b; --info: #7aa2f7; --warn: #f2c14e; }
+.amount-in { color: var(--good) !important; }
+.amount-out { color: var(--bad) !important; }
+.amount-info { color: var(--info) !important; }
+.ring { background: conic-gradient(var(--ring-color, var(--peach)) var(--progress, 54%), rgba(255,255,255,.16) 0); }
+.version-chip { padding: 5px 12px; border: 0; border-radius: 999px; background: #ffd84d; color: #111; font-family: inherit; font-size: 12px; font-weight: 900; letter-spacing: .02em; box-shadow: 0 0 0 3px rgba(255, 216, 77, .22); }
+.sync-badge[data-state="synced"], .sync-badge[data-state="online"] { color: var(--good); border-color: rgba(95, 211, 141, .45); }
+.sync-badge[data-state="synced"]::before, .sync-badge[data-state="online"]::before { background: var(--good); box-shadow: 0 0 0 3px rgba(95, 211, 141, .2); }
+.sync-badge[data-state="saving"], .sync-badge[data-state="loading"] { color: var(--warn); border-color: rgba(242, 193, 78, .45); }
+.sync-badge[data-state="saving"]::before, .sync-badge[data-state="loading"]::before { background: var(--warn); }
+.sync-badge[data-state="offline"], .sync-badge[data-state="error"] { color: var(--bad); border-color: rgba(255, 107, 107, .5); }
+.sync-badge[data-state="offline"]::before, .sync-badge[data-state="error"]::before { background: var(--bad); border: 0; }
+.payment-check.done { background: rgba(95, 211, 141, .22); color: var(--good); border-color: var(--good); }
+.log-entry-text::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--tone, #8a8a8a); }
+.log-entry[data-tone="good"] { --tone: var(--good); }
+.log-entry[data-tone="bad"] { --tone: var(--bad); }
+.log-entry[data-tone="warn"] { --tone: var(--warn); }
