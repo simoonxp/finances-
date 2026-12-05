@@ -1,4 +1,4 @@
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 const META_ID_RE = /^(dep|card|cx)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -486,6 +486,7 @@ function describeOp(key, kind, before, after) {
   }
   if (key.startsWith('meta/cx-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
+    if (rec.kind === 'adjustment') return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} ajuste de fatura no cartão ${cardRef(rec.cardId)}: ${signedMoney(Number(rec.amount))}`;
     return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} gasto no cartão ${cardRef(rec.cardId)}: “${String(rec.description || '').slice(0, 40)}” (${money(rec.amount)})`;
   }
   if (key.startsWith('meta/dep-')) {
@@ -564,7 +565,7 @@ function renderCards() {
       <span class="bank-card-bottom"><span><small>Titular</small><b>${escapeHtml(personLabel(card.owner).split(' ')[0] === 'Dos' ? 'Dos dois' : personLabel(card.owner).split(' ')[0])}</b></span><span class="bank-invoice"><small>Fatura de ${monthTitle(selectedMonth)}</small><b>${money(cardTotal(card.id, selectedMonth))}</b></span></span>
     </button>`;
   }).join('');
-  const expenseRows = monthExpenses.map((exp) => `<div class="transaction-item">${iconFor(exp.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(exp.description)}</span></div><div class="transaction-meta"><span>${escapeHtml((categoryMeta[exp.category] || categoryMeta.outros).label)}</span><span>•</span><span>${formatDate(exp.date)}</span>${exp.createdBy ? `<span>•</span><span>${escapeHtml(personLabel(exp.createdBy).split(' ')[0])}</span>` : ''}</div></div><span class="transaction-amount amount-out">${money(exp.amount)}</span><button class="transaction-delete" data-cardexp-delete="${escapeHtml(exp.id)}" aria-label="Remover gasto do cartão">${icons.trash}</button></div>`).join('');
+  const expenseRows = monthExpenses.map((exp) => `<div class="transaction-item">${iconFor(exp.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(exp.description)}</span></div><div class="transaction-meta"><span>${exp.kind === 'adjustment' ? 'Ajuste de fatura' : escapeHtml((categoryMeta[exp.category] || categoryMeta.outros).label)}</span><span>•</span><span>${exp.kind === 'adjustment' ? 'ajustado em ' : ''}${formatDate(exp.date)}</span>${exp.createdBy ? `<span>•</span><span>${escapeHtml(personLabel(exp.createdBy).split(' ')[0])}</span>` : ''}</div></div><span class="transaction-amount ${Number(exp.amount) < 0 ? 'amount-in' : 'amount-out'}">${exp.kind === 'adjustment' ? signedMoney(Number(exp.amount)) : money(exp.amount)}</span><button class="transaction-delete" data-cardexp-delete="${escapeHtml(exp.id)}" aria-label="Remover gasto do cartão">${icons.trash}</button></div>`).join('');
   const detail = selected ? `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Gasto no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2><p class="panel-kicker">entra na fatura do mês da data escolhida</p></div>${icons.plus}</div>
       <form id="cardexp-form">
         <div class="field"><label for="cx-description">O que foi?</label><input id="cx-description" name="description" maxlength="120" placeholder="Ex.: mercado, assinatura" required /></div>
@@ -572,7 +573,7 @@ function renderCards() {
         <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
-    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Fatura de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)} · ${money(cardTotal(selected.id, selectedMonth))}</p></div><button class="link-button" data-card-delete="${escapeHtml(selected.id)}">remover cartão</button></div><div class="transaction-list">${expenseRows || '<p class="helper-note">Nenhum gasto neste cartão no mês.</p>'}</div></section>` : '';
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Fatura de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)} · ${money(cardTotal(selected.id, selectedMonth))}</p></div><button class="link-button" data-card-delete="${escapeHtml(selected.id)}">remover cartão</button></div><button class="soft-button" type="button" data-invoice-adjust="${escapeHtml(selected.id)}" style="margin:4px 0 10px">${icons.sliders} Alterar valor da fatura</button><div class="transaction-list">${expenseRows || '<p class="helper-note">Nenhum gasto neste cartão no mês.</p>'}</div></section>` : '';
   return `<div class="view">${renderMonthHeader('Cartões')}
     <section class="metric-grid">
       ${metricCard('Faturas do mês', allInvoices, 'soma de todos os cartões', 'wallet', '#ff6b6b', true)}
@@ -609,6 +610,48 @@ function addCardExpense(formData) {
   state.cardExpenses = [...(state.cardExpenses || []), { id: newRecordId('cx'), cardId: card.id, description, amount, date, category, createdBy: activePerson }];
   selectedMonth = date.slice(0, 7); selectedCardId = card.id;
   persist(); render(); showToast(`${money(amount)} na fatura ${bankLabel(card.bank)} •••• ${card.last4} de ${monthTitle(selectedMonth)}: ${money(cardTotal(card.id, selectedMonth))}.`);
+}
+
+function applyInvoiceAdjustment(card, target) {
+  if (!activePerson || !Number.isFinite(target)) return false;
+  const diff = Math.round((target - cardTotal(card.id, selectedMonth)) * 100) / 100;
+  if (diff === 0) { showToast('A fatura já está com esse valor.'); return true; }
+  state.cardExpenses = [...(state.cardExpenses || []), { id: newRecordId('cx'), cardId: card.id, description: 'Ajuste da fatura', amount: diff, date: defaultDateForMonth(), category: 'ajuste', kind: 'adjustment', createdBy: activePerson }];
+  persist(); render();
+  showToast(`Ajuste de ${signedMoney(diff)} na fatura ${bankLabel(card.bank)} •••• ${card.last4}.`);
+  return true;
+}
+
+function openInvoiceModal(cardId) {
+  const card = (state.cards || []).find((item) => item.id === cardId);
+  if (!card || !activePerson) return;
+  const current = cardTotal(card.id, selectedMonth);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="invoice-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="invoice-title">Alterar valor da fatura</h2><p class="panel-kicker">${escapeHtml(bankLabel(card.bank))} •••• ${escapeHtml(card.last4)} · o site mostra ${money(current)} em ${monthTitle(selectedMonth)}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="invoice-form">
+      <div class="field"><label for="invoice-value">Quanto é a fatura de verdade?</label><input id="invoice-value" name="value" type="number" inputmode="decimal" step="0.01" value="${current.toFixed(2)}" required /></div>
+      <p class="helper-note" id="invoice-preview"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Ajustar</button></div>
+    </form>
+  </section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  const input = backdrop.querySelector('#invoice-value');
+  const preview = backdrop.querySelector('#invoice-preview');
+  const update = () => {
+    const diff = Math.round((Number(input.value) - current) * 100) / 100;
+    preview.textContent = !Number.isFinite(diff) || input.value === '' ? '' : diff === 0 ? 'Sem diferença.' : `Diferença de ${signedMoney(diff)}: entra como ajuste de fatura, com a data do ajuste.`;
+  };
+  input.addEventListener('input', update); update();
+  backdrop.querySelector('#invoice-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (applyInvoiceAdjustment(card, Number(input.value))) close();
+  });
+  input.focus(); input.select();
 }
 
 function deleteCardExpense(id) {
@@ -1178,6 +1221,7 @@ function bindShellEvents() {
   const cardExpForm = document.querySelector('#cardexp-form');
   if (cardExpForm) cardExpForm.addEventListener('submit', (event) => { event.preventDefault(); addCardExpense(new FormData(cardExpForm)); });
   document.querySelectorAll('[data-card-select]').forEach((el) => el.addEventListener('click', () => { selectedCardId = el.dataset.cardSelect; render(); }));
+  document.querySelectorAll('[data-invoice-adjust]').forEach((el) => el.addEventListener('click', () => openInvoiceModal(el.dataset.invoiceAdjust)));
   document.querySelectorAll('[data-card-delete]').forEach((el) => el.addEventListener('click', () => deleteCard(el.dataset.cardDelete)));
   document.querySelectorAll('[data-cardexp-delete]').forEach((el) => el.addEventListener('click', () => deleteCardExpense(el.dataset.cardexpDelete)));
   document.querySelectorAll('[data-log-filter]').forEach((el) => el.addEventListener('click', () => { logFilter = el.dataset.logFilter; render(); }));
