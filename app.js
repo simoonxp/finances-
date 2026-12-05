@@ -1,4 +1,4 @@
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 const META_ID_RE = /^(dep|card|cx)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -568,7 +568,7 @@ function renderCards() {
   const detail = selected ? `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Gasto no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2><p class="panel-kicker">entra na fatura do mês da data escolhida</p></div>${icons.plus}</div>
       <form id="cardexp-form">
         <div class="field"><label for="cx-description">O que foi?</label><input id="cx-description" name="description" maxlength="120" placeholder="Ex.: mercado, assinatura" required /></div>
-        <div class="form-row"><div class="field"><label for="cx-amount">Valor</label><input id="cx-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="cx-date">Data</label><input id="cx-date" name="date" type="date" value="${localIsoDate()}" required /></div></div>
+        <div class="form-row"><div class="field"><label for="cx-amount">Valor</label><input id="cx-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="cx-date">Data</label><input id="cx-date" name="date" type="date" value="${defaultDateForMonth()}" required /></div></div>
         <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
@@ -607,7 +607,8 @@ function addCardExpense(formData) {
   const date = formData.get('date'); const category = formData.get('category');
   if (!description || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date) || !Object.hasOwn(categoryMeta, category) || category === 'ajuste') { showToast('Confira a descrição, o valor e a data.'); return; }
   state.cardExpenses = [...(state.cardExpenses || []), { id: newRecordId('cx'), cardId: card.id, description, amount, date, category, createdBy: activePerson }];
-  persist(); render(); showToast(`${money(amount)} adicionado à fatura.`);
+  selectedMonth = date.slice(0, 7); selectedCardId = card.id;
+  persist(); render(); showToast(`${money(amount)} na fatura ${bankLabel(card.bank)} •••• ${card.last4} de ${monthTitle(selectedMonth)}: ${money(cardTotal(card.id, selectedMonth))}.`);
 }
 
 function deleteCardExpense(id) {
