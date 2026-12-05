@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Nunito+Sans:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800&family=Nunito+Sans:wght@400;500;600;700;800;900&display=swap');
 
 :root {
   color-scheme: dark;
@@ -435,3 +435,82 @@ input[type='range'] { width: 100%; accent-color: var(--peach); }
 .bank-limit small { font-size: 11px; font-weight: 700; opacity: .9; }
 .bank-limit-bar { display: block; height: 5px; margin-top: 6px; border-radius: 999px; background: rgba(255,255,255,.3); overflow: hidden; }
 .bank-limit-bar i { display: block; height: 100%; border-radius: inherit; background: #ffffff; }
+
+
+/* ===== Tema Suave escuro (v35): verde-escuro, cantos bem redondos, blocos suaves ===== */
+:root {
+  --paper: #0d110f; --card: #161c19; --line: #232b27; --ink: #eaf1ec; --muted: #93a19a;
+  --brown: #1b4b3a; --brown-dark: #f4f8f5; --peach: #eaf1ec; --peach-soft: #eaf1ec;
+  --sage-soft: #17322a; --blue-soft: #1d2832; --yellow-soft: #2a2218;
+  --good: #6ee0a0; --bad: #ff8a80; --info: #8fb4eb; --warn: #f2c14e;
+  --radius-lg: 26px; --radius-md: 20px; --radius-sm: 14px;
+  --pill: #1e2622; --pill-line: #2b3530;
+}
+body { font-family: 'DM Sans', 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.metric-value, .hero-number, .person-amount, .transaction-amount, .salary-value, .payment-value, .payment-date strong, .category-amount, .category-total, .mini-stat-value, .goal-percent, .goal-footer, .range-value, .bank-number, .bank-invoice b { font-family: inherit; font-variant-numeric: tabular-nums; }
+.metric-value, .person-amount, .transaction-amount, .mini-stat-value { font-weight: 700; letter-spacing: -.02em; }
+.hero-number { font-weight: 700; letter-spacing: -.04em; }
+h1 { letter-spacing: -.04em; }
+
+.brand-mark { background: var(--brown); color: #cfefd8; box-shadow: none; border-radius: 15px; }
+.icon-button, .soft-button { background: var(--card); border-color: var(--line); border-radius: 14px; }
+.icon-button:hover, .soft-button:hover { background: var(--pill); }
+
+.hero-card { background: var(--brown); border-radius: 30px; box-shadow: none; }
+.hero-card::before, .hero-card::after { display: none; }
+.hero-label, .hero-sub, .mini-stat-label, .ring-caption { color: #a9cdbb; }
+.ring { background: conic-gradient(var(--ring-color, var(--good)) var(--progress, 54%), rgba(0,0,0,.28) 0); }
+.ring::before { background: #153b2e; }
+.mini-stat { min-width: 105px; padding: 11px 13px; border: 0; border-radius: 16px; background: rgba(0,0,0,.22); }
+.primary-button { background: var(--ink); color: var(--paper); border-radius: 16px; }
+.primary-button:hover { background: #fff; }
+.ghost-light { color: #cfe3d8; border-radius: 16px; background: rgba(0,0,0,.18); }
+.ghost-light:hover { background: rgba(0,0,0,.3); }
+
+.metric-card, .panel, .form-card, .identity-strip, .transaction-item { border: 0; background: var(--card); }
+.metric-card { border-radius: 22px; }
+.panel, .form-card { border-radius: 26px; }
+.transaction-item { border-radius: 20px; }
+.transaction-item:hover { box-shadow: inset 0 0 0 1px var(--pill-line); }
+.identity-strip { border-radius: 20px; }
+.person-card { border-radius: 20px; background: var(--pill); }
+.person-card.sage-card { background: var(--sage-soft); }
+.goal-card, .goal-card:nth-child(2) { background: var(--pill); border-radius: 18px; }
+.progress-track, .person-bar { background: #2a332e; }
+.progress-fill { background: var(--good); }
+.progress-fill.yellow { background: var(--warn); }
+.link-button { color: var(--info); }
+.link-button:hover { color: #fff; }
+.payment-date { background: var(--blue-soft); color: var(--info); border-radius: 14px; }
+.filter-chip { border: 0; background: var(--card); }
+.filter-chip.active { background: var(--ink); color: var(--paper); }
+.field input, .field select { background: var(--pill); border: 1px solid transparent; border-radius: 14px; min-height: 46px; }
+.field input:focus, .field select:focus { border-color: var(--info); }
+.form-submit { background: var(--ink); color: var(--paper); border-radius: 16px; min-height: 48px; }
+.form-submit:hover { background: #fff; }
+.secondary-button { border-radius: 16px; border-color: var(--pill-line); }
+.modal { border-radius: 30px 30px 20px 20px; background: var(--card); }
+.modal-close { background: var(--pill); border-radius: 12px; }
+.toast { background: var(--ink); color: var(--paper); border-radius: 16px; }
+.profile-panel { border: 0; border-radius: 30px; }
+.profile-option { border: 0; background: var(--pill); border-radius: 22px; }
+.profile-option:hover { background: #26302b; }
+.profile-avatar { background: var(--info); color: #0f1c3d; }
+.profile-option:nth-child(2) .profile-avatar { background: #f28fb1; color: #4a1630; }
+.sync-badge { background: transparent; }
+.recon-total { border-top-color: var(--pill-line); }
+.empty svg { color: var(--muted); }
+
+/* Menu flutuante em pílula */
+.tabbar { background: var(--pill); border: 1px solid var(--pill-line); border-radius: 34px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.45); max-width: 600px; }
+.tab { border-radius: 26px; color: var(--muted); }
+.tab.active { background: var(--ink); color: var(--paper); }
+
+/* Cartões e barras de limite */
+.bank-card { border-radius: 24px; }
+.bank-card.selected { border-color: var(--ink); }
+.transaction-list { grid-template-columns: minmax(0, 1fr); }
+.transaction-meta { flex-wrap: wrap; row-gap: 2px; }
+.tabbar { padding: 6px 10px; scroll-padding-inline: 10px; }
+.bank-limit-bar i { background: var(--ink); }
+.tabbar { justify-content: flex-start; }

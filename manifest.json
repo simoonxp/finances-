@@ -4,8 +4,8 @@
   "description": "Orçamento conjunto para dois.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090909",
-  "theme_color": "#050505",
+  "background_color": "#0d110f",
+  "theme_color": "#0d110f",
   "lang": "pt-BR",
   "icons": [
     { "src": "/icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any maskable" }
