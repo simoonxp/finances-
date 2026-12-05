@@ -1,4 +1,4 @@
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 const META_ID_RE = /^(dep|card|cx)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -6,6 +6,7 @@ function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
   bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7V5.5A2.5 2.5 0 0 0 17.5 3H5a3 3 0 0 0 0 6h15v9.5a2.5 2.5 0 0 1-2.5 2.5H5a3 3 0 0 1-3-3V6"/><path d="M16 14h.01"/></svg>',
   trend: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 9 11l4 4 8-8"/><path d="M15 7h6v6"/></svg>',
@@ -33,6 +34,7 @@ const icons = {
 
 const categoryMeta = {
   moradia: { label: 'Moradia', icon: 'home', color: '#262626', accent: '#7aa2f7' },
+  internet: { label: 'Internet e Celular', icon: 'phone', color: '#232323', accent: '#34d3b0' },
   mercado: { label: 'Mercado', icon: 'cart', color: '#202020', accent: '#7bd88f' },
   delivery: { label: 'Delivery', icon: 'bag', color: '#222222', accent: '#f5a76b' },
   transporte: { label: 'Transporte (trabalho)', icon: 'car', color: '#2d2d2d', accent: '#b8a1f5' },
