@@ -1,4 +1,4 @@
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -309,7 +309,7 @@ function renderLogin() {
     <div class="profile-options">${Object.keys(peopleNames).filter((person) => profileEmail(person)).map((person) => `<button class="profile-option" type="button" data-login-profile="${person}"><span class="profile-avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(person))}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
     <p class="form-error" id="login-error" role="alert"></p>`;
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
-    <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
+    <div class="profile-brand brand"><div class="brand-mark"><img src="logo-64.png" alt="" /></div><p class="brand-name">casal finanças</p></div>
     <p class="eyebrow">orçamento a dois</p><h1 id="login-title">${chosen ? 'Digite a senha' : 'Quem está entrando?'}</h1>
     <p class="profile-intro">${chosen ? 'Informe a sua senha para continuar.' : 'Escolha o seu perfil. Só as duas contas do casal têm acesso.'}</p><p style="margin:0 0 18px"><span class="version-chip">v${APP_VERSION}</span></p>
     ${body}</section></main>`;
@@ -966,7 +966,7 @@ function openPasswordModal() {
 
 function renderGate(title, text) {
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="gate-title">
-    <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
+    <div class="profile-brand brand"><div class="brand-mark"><img src="logo-64.png" alt="" /></div><p class="brand-name">casal finanças</p></div>
     <h1 id="gate-title">${escapeHtml(title)}</h1><p class="profile-intro">${escapeHtml(text)}</p></section></main>`;
 }
 
@@ -1157,7 +1157,7 @@ function render() {
 
 function renderPersonChooser() {
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="profile-title">
-    <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
+    <div class="profile-brand brand"><div class="brand-mark"><img src="logo-64.png" alt="" /></div><p class="brand-name">casal finanças</p></div>
     <p class="eyebrow">orçamento a dois</p><h1 id="profile-title">Quem está usando?</h1>
     <p class="profile-intro">Escolha seu nome para organizar os gastos pessoais.</p>
     <div class="profile-options">${Object.keys(peopleNames).map((person) => `<button class="profile-option" data-select-person="${person}"><span class="profile-avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><span class="profile-option-copy"><strong>${personLabel(person)}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
