@@ -1,4 +1,4 @@
-const APP_VERSION = '0.12.1';
+const APP_VERSION = '0.12.2';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -320,7 +320,6 @@ function renderLogin() {
     ? `<input class="visually-hidden" type="text" name="username" autocomplete="username" value="${escapeHtml(account.email)}" tabindex="-1" aria-hidden="true" readonly />`
     : `<div class="field"><label for="login-email">E-mail</label><input id="login-email" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" required /></div>`;
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
-    <div class="profile-brand brand"><div class="brand-mark"><img src="logo-64.png" alt="" /></div><p class="brand-name">casal finanças</p></div>
     <h1 id="login-title">${account ? 'Digite a senha' : 'Entrar'}</h1><p style="margin:0 0 18px"><span class="version-chip">v${APP_VERSION}</span></p>
     ${chip}
     <form id="login-form" class="login-form">
