@@ -1,4 +1,4 @@
-const APP_VERSION = '0.9.3';
+const APP_VERSION = '0.9.4';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1284,11 +1284,10 @@ function renderReserves() {
   const monthLabel = (key) => { const [year, mm] = key.split('-'); return `${monthNames[Number(mm) - 1]} de ${year}`; };
   const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${bucketLabel(dep.bucket)}</strong><small>${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value" style="color:${dep.bucket === 'reserva' ? '#7aa2f7' : '#5fd38d'}">${money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
   return `<div class="view">${renderMonthHeader('Reserva e investimento')}
-    <section class="metric-grid">
-      ${metricCard('Reserva', all.reserva, 'total guardado', 'wallet', '#7aa2f7', true)}
-      ${metricCard('Investimento', all.investimento, 'total investido', 'trend', '#5fd38d', true)}
-      ${metricCard('Reserva no mês', month.reserva, 'adicionado neste mês', 'target', '#7aa2f7', true)}
-      ${metricCard('Invest. no mês', month.investimento, 'adicionado neste mês', 'trend', '#5fd38d', true)}
+    <section class="metric-grid reserve-grid">
+      <div class="reserve-total">${metricCard('Total guardado', toCents(all.reserva + all.investimento), `reserva + investimento · neste mês entrou ${money(toCents(month.reserva + month.investimento))}`, 'target', '#eaf1ec', true)}</div>
+      ${metricCard('Reserva', all.reserva, `neste mês: ${money(month.reserva)}`, 'wallet', '#7aa2f7', true, 'amount-info')}
+      ${metricCard('Investimento', all.investimento, `neste mês: ${money(month.investimento)}`, 'trend', '#5fd38d', true, 'amount-in')}
     </section>
     <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2><p class="panel-kicker">tudo aqui é lançado à mão</p></div>${icons.plus}</div>
       <form id="deposit-form">
