@@ -1,4 +1,4 @@
-const APP_VERSION = '0.9.2';
+const APP_VERSION = '0.9.3';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1125,7 +1125,6 @@ function renderShell(content) {
     ['personal', icons.heart, 'Pessoal'],
     ['reserves', icons.trend, 'Reservas'],
     ['cards', icons.wallet, 'Cartões'],
-    ['planning', icons.sliders, 'Planejamento'],
     ['log', icons.list, 'Log'],
     ['people', icons.users, 'Pessoas']
   ];
