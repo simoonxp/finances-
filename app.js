@@ -1,4 +1,4 @@
-const APP_VERSION = '0.10.3';
+const APP_VERSION = '0.11.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1127,8 +1127,6 @@ function renderShell(content) {
     ['personal', icons.heart, 'Pessoal'],
     ['reserves', icons.trend, 'Reservas'],
     ['cards', icons.wallet, 'Cartões'],
-    ['log', icons.list, 'Log'],
-    ['people', icons.users, 'Pessoas']
   ];
   document.querySelector('#app').innerHTML = `
     <div class="app-shell">
@@ -1495,6 +1493,8 @@ async function updateApp() {
 
 function openSettingsModal() {
   const items = [
+    ['log', icons.list, 'Log', 'tudo o que cada um fez no app'],
+    ['people', icons.users, 'Pessoas', 'quem está online e as contas'],
     ['export', icons.download, 'Exportar backup', 'baixar uma cópia dos dados'],
     ['import', icons.upload, 'Importar backup', 'carregar uma cópia salva'],
     ['password', icons.sliders, 'Trocar minha senha', 'use pelo menos 8 caracteres'],
@@ -1513,6 +1513,7 @@ function openSettingsModal() {
   backdrop.querySelectorAll('[data-setting]').forEach((button) => button.addEventListener('click', () => {
     const key = button.dataset.setting;
     close();
+    if (key === 'log' || key === 'people') { activeView = key; editingTransactionId = null; render(); window.scrollTo(0, 0); return; }
     if (key === 'export') { exportData(); return; }
     if (key === 'import') { document.querySelector('#import-file').click(); return; }
     if (key === 'password') { openPasswordModal(); return; }
