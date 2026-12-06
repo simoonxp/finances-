@@ -1,4 +1,4 @@
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.16.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -45,6 +45,7 @@ const categoryMeta = {
   lazer: { label: 'Lazer', icon: 'coffee', color: '#242424', accent: '#f2c14e' },
   pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929', accent: '#f28fb1' },
   animal: { label: 'Animal de Estimação', icon: 'paw', color: '#262626', accent: '#e8a87c' },
+  besteirinhas: { label: 'Besteirinhas', icon: 'sparkle', color: '#262626', accent: '#f08fd0' },
   outros: { label: 'Outros', icon: 'tag', color: '#202020', accent: '#a3a3a3' },
   ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626', accent: '#9aa5b1' }
 };
@@ -772,6 +773,7 @@ function renderCards() {
         <div class="field"><label for="inst-description">O que está parcelado?</label><input id="inst-description" name="description" maxlength="120" placeholder="Ex.: celular, geladeira" required /></div>
         <div class="form-row"><div class="field"><label for="inst-amount">Valor por mês</label><input id="inst-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="inst-count">Parcelas restantes</label><input id="inst-count" name="count" type="number" min="1" max="120" step="1" inputmode="numeric" placeholder="6" required /></div></div>
         <button class="form-submit" type="submit">Adicionar parcelado</button>
+        <button class="secondary-button" type="button" data-inst-plan style="margin-top:8px;width:100%">Parcelas com valores diferentes</button>
       </form></section>`;
   }
   const detail = selected ? `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Gasto no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2></div>${icons.plus}</div>
@@ -879,6 +881,70 @@ function addInstallment(formData) {
   if (problem) { showToast(`${count} parcelas de ${money(amount)} somam ${money(amount * count)}. ${problem}`); return; }
   state.installments = [...(state.installments || []), { id: newRecordId('inst'), cardId: card.id, description, amount, startMonth: currentMonthKey(), total: count, createdBy: activePerson }];
   persist(); render(); showToast(`Parcelado adicionado: ${count} × ${money(amount)}.`);
+}
+
+function openInstallmentPlanModal() {
+  const card = selectedCard();
+  if (!card || !activePerson) return;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="plan-title">Parcelado com valores diferentes</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="plan-form">
+      <div class="field"><label for="plan-description">O que está parcelado?</label><input id="plan-description" maxlength="120" placeholder="Ex.: celular, geladeira" required /></div>
+      <div class="form-row"><div class="field"><label for="plan-total">Valor total</label><input id="plan-total" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="plan-count">Parcelas</label><input id="plan-count" type="number" min="1" max="60" step="1" inputmode="numeric" placeholder="6" required /></div></div>
+      <div class="field"><label for="plan-start">Primeira parcela em</label><input id="plan-start" type="month" value="${currentMonthKey()}" required /></div>
+      <div id="plan-rows"></div>
+      <p class="helper-note" id="plan-sum" role="status"></p>
+      <p class="form-error" id="plan-error" role="alert"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Adicionar parcelado</button></div>
+    </form></section>`;
+  document.body.appendChild(backdrop);
+  const q = (id) => backdrop.querySelector(id);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  const cents = (v) => Math.round(Number(v) * 100);
+  const inputs = () => [...backdrop.querySelectorAll('.plan-parcel')];
+  const sumNow = () => inputs().reduce((acc, el) => acc + (Number.isFinite(cents(el.value)) ? cents(el.value) : 0), 0);
+  const updateSum = () => {
+    const total = cents(q('#plan-total').value);
+    if (!inputs().length || !Number.isFinite(total) || total <= 0) { q('#plan-sum').textContent = ''; return true; }
+    const diff = total - sumNow();
+    q('#plan-sum').textContent = diff === 0 ? `Soma das parcelas: ${money(total / 100)} ✓` : `Soma das parcelas: ${money(sumNow() / 100)} · ${diff > 0 ? 'faltam' : 'sobram'} ${money(Math.abs(diff) / 100)}`;
+    return diff === 0;
+  };
+  const split = () => {
+    const total = cents(q('#plan-total').value); const count = Math.round(Number(q('#plan-count').value));
+    if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(count) || count < 1 || count > 60) { q('#plan-rows').innerHTML = ''; updateSum(); return; }
+    const base = Math.floor(total / count); const extra = total - base * count;
+    const start = /^\d{4}-\d{2}$/.test(q('#plan-start').value) ? q('#plan-start').value : currentMonthKey();
+    q('#plan-rows').innerHTML = Array.from({ length: count }, (_, i) => `<div class="field"><label for="plan-p${i}">Parcela ${i + 1} de ${count} · ${monthTitle(monthKeyFromIndex(monthIndex(start) + i))}</label><input class="plan-parcel" id="plan-p${i}" type="number" min="0.01" step="0.01" inputmode="decimal" value="${((base + (i < extra ? 1 : 0)) / 100).toFixed(2)}" required /></div>`).join('');
+    inputs().forEach((el) => el.addEventListener('input', updateSum));
+    updateSum();
+  };
+  ['#plan-total', '#plan-count', '#plan-start'].forEach((id) => q(id).addEventListener('input', split));
+  q('#plan-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const error = q('#plan-error');
+    const description = q('#plan-description').value.trim().slice(0, 120);
+    const total = cents(q('#plan-total').value); const count = inputs().length;
+    const start = q('#plan-start').value;
+    if (!description || !Number.isFinite(total) || total <= 0 || !count || !/^\d{4}-\d{2}$/.test(start)) { error.textContent = 'Confira a descrição, o valor total, as parcelas e o mês.'; return; }
+    const values = inputs().map((el) => cents(el.value));
+    if (values.some((v) => !Number.isFinite(v) || v <= 0)) { error.textContent = 'Todas as parcelas precisam ter valor maior que zero.'; return; }
+    if (!updateSum()) { error.textContent = 'A soma das parcelas precisa ser igual ao valor total.'; return; }
+    const startIdx = monthIndex(start);
+    const dec = { id: newRecordId('inst'), cardId: card.id, description, amount: values[0] / 100, startMonth: start, total: count, createdBy: activePerson };
+    const overrides = {};
+    values.forEach((v, i) => { if (v !== values[0]) overrides[monthKeyFromIndex(startIdx + i)] = v / 100; });
+    if (Object.keys(overrides).length) dec.overrides = overrides;
+    const problem = limitProblem(card, instRemainingTotal(dec));
+    if (problem) { error.textContent = problem; return; }
+    state.installments = [...(state.installments || []), dec];
+    persist(); render(); close(); showToast(`Parcelado adicionado: ${count} parcelas, total ${money(total / 100)}.`);
+  });
+  q('#plan-description').focus();
 }
 
 function openParcelModal(instId) {
@@ -1671,6 +1737,7 @@ function bindShellEvents() {
   const instForm = document.querySelector('#inst-form');
   if (instForm) instForm.addEventListener('submit', (event) => { event.preventDefault(); addInstallment(new FormData(instForm)); });
   document.querySelectorAll('[data-card-edit]').forEach((el) => el.addEventListener('click', () => openCardModal(el.dataset.cardEdit)));
+  document.querySelectorAll('[data-inst-plan]').forEach((el) => el.addEventListener('click', openInstallmentPlanModal));
   document.querySelectorAll('[data-parcel-edit]').forEach((el) => el.addEventListener('click', () => openParcelModal(el.dataset.parcelEdit)));
   document.querySelectorAll('[data-inst-edit]').forEach((el) => el.addEventListener('click', () => openInstallmentModal(el.dataset.instEdit)));
   document.querySelectorAll('[data-inst-delete]').forEach((el) => el.addEventListener('click', () => deleteInstallment(el.dataset.instDelete)));
