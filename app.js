@@ -1,4 +1,4 @@
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.17.1';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -32,6 +32,7 @@ const icons = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg>',
+  gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-5-3.5-5-1.5S10.5 8 12 8Zm0 0c1.5-3.5 5-3.5 5-1.5S13.5 8 12 8Z"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.3 5.7L19 10l-5.7 1.3L12 17l-1.3-5.7L5 10l5.7-1.3L12 3ZM19 16l.6 2.4L22 19l-2.4.6L19 22l-.6-2.4L16 19l2.4-.6L19 16Z"/></svg>'
 };
 
@@ -45,7 +46,7 @@ const categoryMeta = {
   lazer: { label: 'Lazer', icon: 'coffee', color: '#242424', accent: '#f2c14e' },
   pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929', accent: '#f28fb1' },
   animal: { label: 'Animal de Estimação', icon: 'paw', color: '#262626', accent: '#e8a87c' },
-  besteirinhas: { label: 'Besteirinhas', icon: 'sparkle', color: '#262626', accent: '#f08fd0' },
+  besteirinhas: { label: 'Besteirinhas', icon: 'gift', color: '#262626', accent: '#f08fd0' },
   outros: { label: 'Outros', icon: 'tag', color: '#202020', accent: '#a3a3a3' },
   ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626', accent: '#9aa5b1' }
 };
