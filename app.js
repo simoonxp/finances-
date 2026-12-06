@@ -1,4 +1,4 @@
-const APP_VERSION = '0.12.2';
+const APP_VERSION = '0.13.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -68,6 +68,11 @@ let sb = null;
 try { sb = window.supabase.createClient(window.CASAL_CONFIG.url, window.CASAL_CONFIG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }); } catch { sb = null; }
 
 let guest = false;
+let solo = false; // conta própria (cadastro): orçamento privado em user_records
+let loginMode = 'login'; // login | register
+let loginNotice = '';
+function soloLike() { return guest || solo; }
+function recordsTable() { return solo ? 'user_records' : 'records'; }
 let gate = 'checking'; // checking | login | denied | error | ok
 let loginError = '';
 let session = null;
@@ -144,8 +149,10 @@ function queueWrite(key, value) {
   cloud.pending += 1; cloud.error = '';
   const task = (chains.get(key) || Promise.resolve()).catch(() => {}).then(async () => {
     const result = value === null
-      ? await sb.from('records').delete().eq('collection', collection).eq('id', id)
-      : await sb.from('records').upsert({ collection, id, data: cleanRecord(value) }, { onConflict: 'collection,id' });
+      ? await sb.from(recordsTable()).delete().eq('collection', collection).eq('id', id)
+      : (solo
+        ? await sb.from('user_records').upsert({ owner: session.user.id, collection, id, data: cleanRecord(value) }, { onConflict: 'owner,collection,id' })
+        : await sb.from('records').upsert({ collection, id, data: cleanRecord(value) }, { onConflict: 'collection,id' }));
     if (result.error) throw result.error;
   });
   chains.set(key, task);
@@ -213,7 +220,7 @@ function scheduleRender() {
 async function fetchAllRecords() {
   const rows = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.from('records').select('collection,id,data').order('collection').order('id').range(from, from + 999);
+    const { data, error } = await sb.from(recordsTable()).select('collection,id,data').order('collection').order('id').range(from, from + 999);
     if (error) throw error;
     rows.push(...data);
     if (data.length < 1000) break;
@@ -259,11 +266,19 @@ function onRecordChange(payload) {
 function startCloud() {
   stopCloud();
   channelKey = `${activePerson}-${Math.random().toString(36).slice(2, 8)}`;
-  channel = sb.channel('casal', { config: { presence: { key: channelKey } } })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, onRecordChange)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'presence' }, onPresenceChange)
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_log' }, onLogInsert)
-    .on('presence', { event: 'sync' }, () => refreshPeopleView())
+  channel = sb.channel('casal', { config: { presence: { key: channelKey } } });
+  if (solo) {
+    channel = channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_records', filter: `owner=eq.${session.user.id}` }, onRecordChange)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_log', filter: `owner=eq.${session.user.id}` }, onLogInsert);
+  } else {
+    channel = channel
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, onRecordChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'presence' }, onPresenceChange)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_log' }, onLogInsert)
+      .on('presence', { event: 'sync' }, () => refreshPeopleView());
+  }
+  channel
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') { channel.track({ person: activePerson }).catch(() => {}); reloadAll(); }
       else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { cloud.stalled = true; updateSyncBadge(); }
@@ -290,6 +305,11 @@ function resetLocalData() {
 function authMessage(error) {
   const text = String(error && error.message || '').toLowerCase();
   if (text.includes('invalid login') || text.includes('invalid credentials')) return 'Senha incorreta. Confira e tente de novo.';
+  if (text.includes('already registered') || text.includes('already been registered')) return 'Este e-mail já tem conta. Use Entrar.';
+  if (text.includes('at least') || text.includes('weak password')) return 'Senha fraca. Use pelo menos 8 caracteres.';
+  if (text.includes('signups not allowed') || text.includes('signup is disabled') || text.includes('signups are disabled')) return 'O cadastro está desativado no banco de dados.';
+  if (text.includes('not confirmed')) return 'Confirme o e-mail antes de entrar (veja sua caixa de entrada).';
+  if (text.includes('invalid') && text.includes('email')) return 'E-mail inválido.';
   if (text.includes('rate') || text.includes('too many')) return 'Muitas tentativas. Espere um pouco e tente de novo.';
   if (text.includes('fetch') || text.includes('network')) return 'Erro no banco de dados. Tente de novo em instantes.';
   return 'Não foi possível entrar. Tente de novo.';
@@ -314,26 +334,35 @@ function forgetAccount() {
 }
 
 function renderLogin() {
-  const account = savedAccount;
+  const register = loginMode === 'register';
+  const account = register ? null : savedAccount;
   const chip = account ? `<div class="profile-option" style="cursor:default"><span class="profile-avatar" ${account.person ? `style="${avatarStyle(account.person)}"` : ''}>${account.person ? personInitials(account.person) : escapeHtml(account.email[0].toUpperCase())}</span><span class="profile-option-copy"><strong>${escapeHtml(account.person ? personLabel(account.person) : account.email)}</strong><small>${escapeHtml(account.email)}</small></span></div>` : '';
   const emailField = account
     ? `<input class="visually-hidden" type="text" name="username" autocomplete="username" value="${escapeHtml(account.email)}" tabindex="-1" aria-hidden="true" readonly />`
     : `<div class="field"><label for="login-email">E-mail</label><input id="login-email" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" required /></div>`;
+  const confirmField = register ? `<div class="field"><label for="login-password2">Repetir a senha</label><input id="login-password2" name="password2" type="password" autocomplete="new-password" minlength="8" required /></div>` : '';
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
-    <h1 id="login-title">${account ? 'Digite a senha' : 'Entrar'}</h1><p style="margin:0 0 18px"><span class="version-chip">v${APP_VERSION}</span></p>
+    <h1 id="login-title">${register ? 'Criar conta' : (account ? 'Digite a senha' : 'Entrar')}</h1><p style="margin:0 0 18px"><span class="version-chip">v${APP_VERSION}</span></p>
     ${chip}
     <form id="login-form" class="login-form">
       ${emailField}
-      <div class="field"><label for="login-password">Senha</label><input id="login-password" name="password" type="password" autocomplete="current-password" required /></div>
+      <div class="field"><label for="login-password">Senha</label><input id="login-password" name="password" type="password" autocomplete="${register ? 'new-password' : 'current-password'}" ${register ? 'minlength="8"' : ''} required /></div>
+      ${confirmField}
       <p class="form-error" id="login-error" role="alert"></p>
-      <button class="form-submit" type="submit" id="login-submit">Entrar</button>
+      <p class="form-ok" id="login-notice" role="status"></p>
+      <button class="form-submit" type="submit" id="login-submit">${register ? 'Cadastrar' : 'Entrar'}</button>
     </form>
     ${account ? '<button class="link-button login-switch" type="button" id="login-switch">Não sou eu · trocar conta</button>' : ''}
     <div class="login-divider"><span>ou</span></div>
-    <button class="secondary-button login-guest" type="button" id="login-guest">Entrar como convidado</button>
+    <div class="login-alt">
+      <button class="secondary-button" type="button" id="login-mode">${register ? 'Já tenho conta · Entrar' : 'Criar conta'}</button>
+      <button class="secondary-button login-guest" type="button" id="login-guest">Entrar como convidado</button>
+    </div>
   </section></main>`;
   document.querySelector('#login-error').textContent = loginError;
-  document.querySelector('#login-switch')?.addEventListener('click', () => { forgetAccount(); loginError = ''; render(); });
+  document.querySelector('#login-notice').textContent = loginNotice;
+  document.querySelector('#login-switch')?.addEventListener('click', () => { forgetAccount(); loginError = ''; loginNotice = ''; render(); });
+  document.querySelector('#login-mode').addEventListener('click', () => { loginMode = register ? 'login' : 'register'; loginError = ''; loginNotice = ''; render(); });
   document.querySelector('#login-guest').addEventListener('click', () => enterGuest());
   const loginForm = document.querySelector('#login-form');
   loginForm.addEventListener('submit', async (event) => {
@@ -341,8 +370,20 @@ function renderLogin() {
     const button = loginForm.querySelector('#login-submit');
     const email = account ? account.email : String(loginForm.querySelector('#login-email').value || '').trim().toLowerCase();
     const password = loginForm.querySelector('#login-password').value;
-    button.disabled = true; loginError = '';
+    loginError = ''; loginNotice = '';
+    if (register) {
+      if (password.length < 8) { loginError = 'Use uma senha com pelo menos 8 caracteres.'; render(); return; }
+      if (password !== loginForm.querySelector('#login-password2').value) { loginError = 'As senhas não são iguais.'; render(); return; }
+    }
+    button.disabled = true;
     try {
+      if (register) {
+        const { data, error } = await sb.auth.signUp({ email, password });
+        if (error) throw error;
+        if (!data.session) { loginMode = 'login'; loginNotice = 'Conta criada. Confirme o e-mail que enviamos e depois entre.'; gate = 'login'; render(); return; }
+        session = data.session; loginMode = 'login'; gate = 'checking'; render(); await enterApp();
+        return;
+      }
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw error;
       session = data.session; gate = 'checking'; render(); await enterApp();
@@ -378,9 +419,9 @@ async function enterApp() {
   try {
     const { data, error } = await sb.rpc('my_person');
     if (error) throw error;
-    if (!data) { gate = 'denied'; render(); return; }
-    activePerson = data; gate = 'ok';
-    if (session && session.user && session.user.email) saveAccount(session.user.email, data);
+    solo = !data;
+    activePerson = data || 'ele'; gate = 'ok';
+    if (session && session.user && session.user.email) saveAccount(session.user.email, solo ? null : data);
     rebuildState(); render(); startCloud(); registerEntry();
   } catch {
     gate = 'error'; render();
@@ -393,7 +434,7 @@ async function signOutApp() {
   await logEvent('Saiu do app');
   stopCloud();
   try { await sb.auth.signOut(); } catch { /* sessão local limpa abaixo */ }
-  session = null; activePerson = null; resetLocalData(); gate = 'login'; loginError = ''; render();
+  session = null; activePerson = null; solo = false; resetLocalData(); gate = 'login'; loginError = ''; loginMode = 'login'; loginNotice = ''; render();
 }
 
 async function boot() {
@@ -424,11 +465,12 @@ let hiddenAt = 0;
 function logEvent(text) {
   if (guest) { logEntries = [{ at: Date.now(), person: activePerson, text: String(text).slice(0, 200) }, ...logEntries].slice(0, 300); return Promise.resolve(); }
   if (!sb || gate !== 'ok' || !activePerson) return Promise.resolve();
+  if (solo) return sb.from('user_log').insert({ text: String(text).slice(0, 200) }).then(() => {}, () => {});
   return sb.from('activity_log').insert({ person: activePerson, text: String(text).slice(0, 200) }).then(() => {}, () => {});
 }
 
 function touchPresence(fields) {
-  if (guest || !sb || gate !== 'ok' || !activePerson) return;
+  if (guest || solo || !sb || gate !== 'ok' || !activePerson) return;
   sb.from('presence').upsert({ person: activePerson, ...fields }, { onConflict: 'person' }).then(() => {}, () => {});
 }
 
@@ -440,6 +482,11 @@ function registerEntry() {
 }
 
 async function loadPeopleData() {
+  if (solo) {
+    const log = await sb.from('user_log').select('at,text').order('at', { ascending: false }).limit(300);
+    if (!log.error) logEntries = log.data.map((row) => ({ at: Date.parse(row.at), person: 'ele', text: row.text }));
+    return;
+  }
   const [presence, log] = await Promise.all([
     sb.from('presence').select('person,last_enter,last_seen'),
     sb.from('activity_log').select('at,person,text').order('at', { ascending: false }).limit(300)
@@ -458,7 +505,7 @@ function onPresenceChange(payload) {
 function onLogInsert(payload) {
   const row = payload.new;
   if (!row) return;
-  logEntries = [{ at: Date.parse(row.at), person: row.person, text: row.text }, ...logEntries].slice(0, 300);
+  logEntries = [{ at: Date.parse(row.at), person: row.person || 'ele', text: row.text }, ...logEntries].slice(0, 300);
   refreshPeopleView();
 }
 
@@ -1141,7 +1188,7 @@ function newRecordId(prefix) {
 }
 
 function personLabel(person) {
-  if (guest) return { ele: 'Você', ela: 'Parceiro(a)' }[person] || 'Casal';
+  if (soloLike()) return { ele: 'Você', ela: 'Parceiro(a)' }[person] || 'Casal';
   return peopleNames[person] || 'Casal';
 }
 
@@ -1259,7 +1306,7 @@ function renderOverview() {
   const maxCategory = Math.max(...categoryTotals.map((item) => item.value), 1);
 
   return `<div class="view">
-    ${renderMonthHeader('Orçamento conjunto')}
+    ${renderMonthHeader(soloLike() ? 'Meu orçamento' : 'Orçamento conjunto')}
     <section class="hero-card">
       <div class="hero-copy">
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div></div>
@@ -1531,6 +1578,7 @@ function openSettingsModal() {
     ['password', icons.sliders, 'Trocar minha senha', 'use pelo menos 8 caracteres'],
     ['signout', icons.chevronRight, 'Sair da conta', 'volta para a escolha de perfil']
   ];
+  if (solo) { const at = items.findIndex((item) => item[0] === 'people'); if (at >= 0) items.splice(at, 1); }
   if (guest) { items.splice(0, items.length, ['log', icons.list, 'Log', 'tudo o que foi feito aqui'], ['signout', icons.chevronRight, 'Sair do modo convidado', 'volta para a tela de entrada']); }
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';

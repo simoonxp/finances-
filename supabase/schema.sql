@@ -104,3 +104,5 @@ begin
   begin alter publication supabase_realtime add table public.activity_log; exception when duplicate_object then null; end;
 end
 $$;
+
+-- 7) Contas próprias (cadastro): rode também supabase/contas_proprias.sql
