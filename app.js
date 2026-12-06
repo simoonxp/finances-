@@ -1,4 +1,4 @@
-const APP_VERSION = '0.14.1';
+const APP_VERSION = '0.15.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -606,7 +606,14 @@ function describeOp(key, kind, before, after) {
   if (key.startsWith('meta/inst-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
     const base = `parcelado “${String(rec.description || '').slice(0, 30)}” no cartão ${cardRef(rec.cardId)} (${money(rec.amount)} por mês, ${rec.total}x)`;
-    if (kind === 'edit') { const changes = diffRecords(pick(before) || {}, rec); return `Editou ${base}${changes ? `: ${changes}` : ''}`; }
+    if (kind === 'edit') {
+      const old = pick(before) || {};
+      const changes = diffRecords({ ...old, overrides: undefined }, { ...rec, overrides: undefined });
+      const oo = old.overrides || {}; const no = rec.overrides || {};
+      const parcels = [...new Set([...Object.keys(oo), ...Object.keys(no)])].sort().filter((m) => oo[m] !== no[m]).map((m) => `parcela de ${m.slice(5)}/${m.slice(0, 4)} ${money(oo[m] !== undefined ? oo[m] : rec.amount)} → ${money(no[m] !== undefined ? no[m] : rec.amount)}`).join('; ');
+      const all = [changes, parcels].filter(Boolean).join('; ');
+      return `Editou ${base}${all ? `: ${all}` : ''}`;
+    }
     return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} ${base}`;
   }
   if (key.startsWith('meta/card-')) {
@@ -683,6 +690,8 @@ function bankLabel(key) { return bankOf(key).label; }
 
 function monthIndex(key) { const [year, month] = String(key).split('-').map(Number); return year * 12 + month - 1; }
 function monthKeyFromIndex(index) { return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}`; }
+function instAmountIn(inst, key) { const o = inst.overrides && inst.overrides[key]; return Number.isFinite(Number(o)) && o !== null && o !== undefined && Number(o) > 0 ? Number(o) : Number(inst.amount); }
+function instRemainingTotal(inst) { let sum = 0; const from = monthIndex(inst.startMonth) + installmentElapsed(inst); const to = monthIndex(inst.startMonth) + Number(inst.total) - 1; for (let i = from; i <= to; i += 1) sum += instAmountIn(inst, monthKeyFromIndex(i)); return sum; }
 function installmentActiveIn(inst, key) { const diff = monthIndex(key) - monthIndex(inst.startMonth); return diff >= 0 && diff < Number(inst.total); }
 function installmentElapsed(inst) { const diff = monthIndex(currentMonthKey()) - monthIndex(inst.startMonth); return Math.max(0, Math.min(Number(inst.total), diff || 0)); }
 function installmentRemaining(inst) { return Number(inst.total) - installmentElapsed(inst); }
@@ -707,7 +716,7 @@ function parseDay(value) { const text = String(value == null ? '' : value).trim(
 // Fatura do mês = gastos avulsos do mês + parcelas que caem naquele mês (+ ajustes).
 function cardTotal(cardId, monthKey) {
   const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && invoiceMonthOf(exp) === monthKey).reduce((sum, exp) => sum + Number(exp.amount), 0);
-  const parcels = cardInstallments(cardId).filter((inst) => installmentActiveIn(inst, monthKey)).reduce((sum, inst) => sum + Number(inst.amount), 0);
+  const parcels = cardInstallments(cardId).filter((inst) => installmentActiveIn(inst, monthKey)).reduce((sum, inst) => sum + instAmountIn(inst, monthKey), 0);
   return toCents(single + parcels);
 }
 
@@ -715,7 +724,7 @@ function cardTotal(cardId, monthKey) {
 function cardUsed(cardId, ignoreInstId = null) {
   const current = currentMonthKey();
   const single = (state.cardExpenses || []).filter((exp) => exp.cardId === cardId && invoiceMonthOf(exp) >= current).reduce((sum, exp) => sum + Number(exp.amount), 0);
-  const parcels = cardInstallments(cardId).filter((inst) => inst.id !== ignoreInstId).reduce((sum, inst) => sum + Number(inst.amount) * installmentRemaining(inst), 0);
+  const parcels = cardInstallments(cardId).filter((inst) => inst.id !== ignoreInstId).reduce((sum, inst) => sum + instRemainingTotal(inst), 0);
   return toCents(single + parcels);
 }
 
@@ -743,7 +752,7 @@ function renderCards() {
       <span class="bank-card-bottom"><span><small>Titular</small><b>${escapeHtml(personLabel(card.owner) === 'Casal' ? 'Casal' : personLabel(card.owner).split(' ')[0])}</b></span><span class="bank-invoice"><small>Fatura de ${monthTitle(selectedMonth)}</small><b>${money(cardTotal(card.id, selectedMonth))}</b></span></span>
     </button>`;
   }).join('');
-  const parcelRows = selected ? cardInstallments(selected.id).filter((inst) => installmentActiveIn(inst, selectedMonth)).map((inst) => `<div class="transaction-item">${iconFor('outros')}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(inst.description)}</span></div><div class="transaction-meta"><span>Parcela ${monthIndex(selectedMonth) - monthIndex(inst.startMonth) + 1} de ${inst.total}</span><span>•</span><span>parcelado</span></div></div><span class="transaction-amount amount-out">${money(inst.amount)}</span></div>`).join('') : '';
+  const parcelRows = selected ? cardInstallments(selected.id).filter((inst) => installmentActiveIn(inst, selectedMonth)).map((inst) => `<div class="transaction-item">${iconFor('outros')}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(inst.description)}</span></div><div class="transaction-meta"><span>Parcela ${monthIndex(selectedMonth) - monthIndex(inst.startMonth) + 1} de ${inst.total}</span><span>•</span><span>${inst.overrides && inst.overrides[selectedMonth] ? 'valor ajustado' : 'parcelado'}</span></div></div><button class="link-button" data-parcel-edit="${escapeHtml(inst.id)}">alterar valor</button><span class="transaction-amount amount-out">${money(instAmountIn(inst, selectedMonth))}</span></div>`).join('') : '';
   const expenseRows = parcelRows + monthExpenses.map((exp) => `<div class="transaction-item">${iconFor(exp.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(exp.description)}</span></div><div class="transaction-meta"><span>${exp.kind === 'adjustment' ? 'Ajuste de fatura' : escapeHtml((categoryMeta[exp.category] || categoryMeta.outros).label)}</span><span>•</span><span>${exp.kind === 'adjustment' ? 'ajustado em ' : 'compra em '}${formatDate(exp.date)}</span>${exp.createdBy ? `<span>•</span><span>${escapeHtml(personLabel(exp.createdBy).split(' ')[0])}</span>` : ''}</div></div><span class="transaction-amount ${Number(exp.amount) < 0 ? 'amount-in' : 'amount-out'}">${exp.kind === 'adjustment' ? signedMoney(Number(exp.amount)) : money(exp.amount)}</span>${exp.kind === 'adjustment' ? '' : `<button class="transaction-delete" data-cardexp-move="${escapeHtml(exp.id)}" aria-label="Mudar a fatura deste gasto">${icons.calendar}</button>`}<button class="transaction-delete" data-cardexp-delete="${escapeHtml(exp.id)}" aria-label="Remover gasto do cartão">${icons.trash}</button></div>`).join('');
   let installmentPanel = '';
   if (selected) {
@@ -751,11 +760,11 @@ function renderCards() {
     const rows = list.map((inst) => {
       const remaining = installmentRemaining(inst);
       const end = monthKeyFromIndex(monthIndex(inst.startMonth) + Number(inst.total) - 1);
-      return `<div class="salary-row"><div><strong>${escapeHtml(inst.description)}</strong><small>${money(inst.amount)} por mês · ${remaining ? `${remaining} ${remaining === 1 ? 'parcela restante' : 'parcelas restantes'} · termina em ${monthTitle(end)}` : 'quitado'}${remaining ? ` · ${money(Number(inst.amount) * remaining)} a pagar` : ''}</small></div><button class="link-button" data-inst-edit="${escapeHtml(inst.id)}">editar</button><button class="link-button" data-inst-delete="${escapeHtml(inst.id)}">remover</button></div>`;
+      return `<div class="salary-row"><div><strong>${escapeHtml(inst.description)}</strong><small>${money(inst.amount)} por mês · ${remaining ? `${remaining} ${remaining === 1 ? 'parcela restante' : 'parcelas restantes'} · termina em ${monthTitle(end)}` : 'quitado'}${remaining ? ` · ${money(instRemainingTotal(inst))} a pagar` : ''}</small></div><button class="link-button" data-inst-edit="${escapeHtml(inst.id)}">editar</button><button class="link-button" data-inst-delete="${escapeHtml(inst.id)}">remover</button></div>`;
     }).join('');
     const startIdx = monthIndex(currentMonthKey());
     const upcoming = [];
-    for (let i = 0; i < 24; i += 1) { const key = monthKeyFromIndex(startIdx + i); const sum = toCents(list.filter((inst) => installmentActiveIn(inst, key)).reduce((total, inst) => total + Number(inst.amount), 0)); if (sum > 0) upcoming.push([key, sum]); }
+    for (let i = 0; i < 24; i += 1) { const key = monthKeyFromIndex(startIdx + i); const sum = toCents(list.filter((inst) => installmentActiveIn(inst, key)).reduce((total, inst) => total + instAmountIn(inst, key), 0)); if (sum > 0) upcoming.push([key, sum]); }
     const projection = upcoming.length ? `<p class="panel-kicker" style="margin:14px 0 6px">Quanto vem das parcelas em cada mês</p>${upcoming.map(([key, sum]) => `<div class="recon-row"><span>${monthTitle(key)}</span><span class="recon-value amount-out">${money(sum)}</span></div>`).join('')}` : '';
     installmentPanel = `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Parcelados no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2></div>${icons.plus}</div>
       <div class="salary-list">${rows || '<p class="helper-note">Nenhum parcelado neste cartão.</p>'}</div>${projection}
@@ -870,6 +879,47 @@ function addInstallment(formData) {
   if (problem) { showToast(`${count} parcelas de ${money(amount)} somam ${money(amount * count)}. ${problem}`); return; }
   state.installments = [...(state.installments || []), { id: newRecordId('inst'), cardId: card.id, description, amount, startMonth: currentMonthKey(), total: count, createdBy: activePerson }];
   persist(); render(); showToast(`Parcelado adicionado: ${count} × ${money(amount)}.`);
+}
+
+function openParcelModal(instId) {
+  const inst = (state.installments || []).find((item) => item.id === instId);
+  if (!inst || !activePerson || !installmentActiveIn(inst, selectedMonth)) return;
+  const n = monthIndex(selectedMonth) - monthIndex(inst.startMonth) + 1;
+  const current = instAmountIn(inst, selectedMonth);
+  const adjusted = !!(inst.overrides && inst.overrides[selectedMonth]);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="parcel-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="parcel-title">Parcela ${n} de ${inst.total}</h2><p class="panel-kicker">${escapeHtml(inst.description)} · ${monthTitle(selectedMonth)}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="parcel-form">
+      <div class="field"><label for="parcel-amount">Valor desta parcela</label><input id="parcel-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${current.toFixed(2)}" required /></div>
+      <p class="helper-note" id="parcel-error" role="alert"></p>
+      <div class="modal-actions">${adjusted ? '<button class="secondary-button" type="button" id="parcel-reset">Voltar ao valor normal</button>' : ''}<button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
+    </form></section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  const save = (value) => {
+    state.installments = state.installments.map((item) => {
+      if (item.id !== inst.id) return item;
+      const overrides = { ...(item.overrides || {}) };
+      if (value === null || value === Number(item.amount)) delete overrides[selectedMonth]; else overrides[selectedMonth] = value;
+      const next = { ...item, overrides };
+      if (!Object.keys(overrides).length) delete next.overrides;
+      return next;
+    });
+    persist(); render(); close(); showToast('Parcela atualizada.');
+  };
+  const reset = backdrop.querySelector('#parcel-reset');
+  if (reset) reset.addEventListener('click', () => save(null));
+  backdrop.querySelector('#parcel-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const amount = Math.round(Number(new FormData(event.target).get('amount')) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) { backdrop.querySelector('#parcel-error').textContent = 'Informe um valor válido.'; return; }
+    save(amount);
+  });
+  backdrop.querySelector('#parcel-amount').focus();
 }
 
 function openInstallmentModal(instId) {
@@ -1621,6 +1671,7 @@ function bindShellEvents() {
   const instForm = document.querySelector('#inst-form');
   if (instForm) instForm.addEventListener('submit', (event) => { event.preventDefault(); addInstallment(new FormData(instForm)); });
   document.querySelectorAll('[data-card-edit]').forEach((el) => el.addEventListener('click', () => openCardModal(el.dataset.cardEdit)));
+  document.querySelectorAll('[data-parcel-edit]').forEach((el) => el.addEventListener('click', () => openParcelModal(el.dataset.parcelEdit)));
   document.querySelectorAll('[data-inst-edit]').forEach((el) => el.addEventListener('click', () => openInstallmentModal(el.dataset.instEdit)));
   document.querySelectorAll('[data-inst-delete]').forEach((el) => el.addEventListener('click', () => deleteInstallment(el.dataset.instDelete)));
   document.querySelectorAll('[data-card-delete]').forEach((el) => el.addEventListener('click', () => deleteCard(el.dataset.cardDelete)));
