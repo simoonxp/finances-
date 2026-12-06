@@ -520,3 +520,6 @@ h1 { letter-spacing: -.04em; }
 .recon-row .transport-note { display: block; margin: 2px 0 0; }
 .recon-row .recon-value.amount-info { color: var(--info) !important; }
 .metric-value.amount-info { color: var(--info) !important; }
+.people-grid .casal-card { grid-column: 1 / -1; background: #1f2a2b; }
+.casal-avatar { background: #cfefd8; color: #14342b; }
+.version-chip { letter-spacing: 0; }

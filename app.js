@@ -1,4 +1,4 @@
-const APP_VERSION = '38';
+const APP_VERSION = '0.9.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -620,7 +620,7 @@ function renderCards() {
       <span class="bank-card-top"><strong class="bank-name">${escapeHtml(bank.label)}</strong><span class="bank-chip"></span></span>
       <span class="bank-number">•••• •••• •••• ${escapeHtml(String(card.last4).slice(0, 4))}</span>
       ${limitLine}
-      <span class="bank-card-bottom"><span><small>Titular</small><b>${escapeHtml(personLabel(card.owner) === 'Dos dois' ? 'Dos dois' : personLabel(card.owner).split(' ')[0])}</b></span><span class="bank-invoice"><small>Fatura de ${monthTitle(selectedMonth)}</small><b>${money(cardTotal(card.id, selectedMonth))}</b></span></span>
+      <span class="bank-card-bottom"><span><small>Titular</small><b>${escapeHtml(personLabel(card.owner) === 'Casal' ? 'Casal' : personLabel(card.owner).split(' ')[0])}</b></span><span class="bank-invoice"><small>Fatura de ${monthTitle(selectedMonth)}</small><b>${money(cardTotal(card.id, selectedMonth))}</b></span></span>
     </button>`;
   }).join('');
   const parcelRows = selected ? cardInstallments(selected.id).filter((inst) => installmentActiveIn(inst, selectedMonth)).map((inst) => `<div class="transaction-item">${iconFor('outros')}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(inst.description)}</span></div><div class="transaction-meta"><span>Parcela ${monthIndex(selectedMonth) - monthIndex(inst.startMonth) + 1} de ${inst.total}</span><span>•</span><span>parcelado</span></div></div><span class="transaction-amount amount-out">${money(inst.amount)}</span></div>`).join('') : '';
@@ -1096,7 +1096,8 @@ function isPersonalTransaction(tx) {
 }
 
 function personalTransactions(person = activePerson) {
-  return monthTransactions().filter((tx) => isPersonalTransaction(tx) && tx.person === person);
+  // Gastos individuais = tudo o que a pessoa assumiu (qualquer categoria ou tipo), sem transporte de trabalho nem ajustes.
+  return monthTransactions().filter((tx) => tx.person === person && countsAsExpense(tx));
 }
 
 function newRecordId(prefix) {
@@ -1104,7 +1105,7 @@ function newRecordId(prefix) {
 }
 
 function personLabel(person) {
-  return peopleNames[person] || 'Dos dois';
+  return peopleNames[person] || 'Casal';
 }
 
 function personInitials(person) {
@@ -1231,6 +1232,7 @@ function renderOverview() {
   const variable = txs.filter((tx) => tx.type === 'variavel').reduce((sum, tx) => sum + Number(tx.amount), 0);
   const personal = txs.filter(isPersonalTransaction).reduce((sum, tx) => sum + Number(tx.amount), 0);
   const people = ['ele', 'ela'].map((person) => ({ person, value: personalTransactions(person).reduce((sum, tx) => sum + Number(tx.amount), 0) }));
+  const casalSpent = toCents(txs.filter((tx) => tx.person === 'compartilhado').reduce((sum, tx) => sum + Number(tx.amount), 0));
   const maxCategory = Math.max(...categoryTotals.map((item) => item.value), 1);
 
   return `<div class="view">
@@ -1251,7 +1253,7 @@ function renderOverview() {
     </section>
     <div class="section-grid">
       <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2><p class="panel-kicker">os maiores pedaços do orçamento</p></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
-      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2><p class="panel-kicker">liberdade sem perder o combinado</p></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastos pessoais</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%;background:${usageColor(percent)}"></span></div></div>`; }).join('')}</div></section>
+      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2><p class="panel-kicker">liberdade sem perder o combinado</p></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastou no mês</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%;background:${usageColor(percent)}"></span></div></div>`; }).join('')}<div class="person-card casal-card"><div class="person-top"><span class="avatar casal-avatar">C</span><div><p class="person-name">Casal</p><p class="person-desc">gastos dos dois (jantar, contas da casa…)</p></div></div><div class="person-amount">${money(casalSpent)}</div></div></div><p class="helper-note">Felipe + Kauanny + Casal = ${money(toCents(people.reduce((sum, item) => sum + item.value, 0) + casalSpent))} em gastos no mês.</p></section>
         <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Próximos pagamentos</h2><p class="panel-kicker">para o mês seguir tranquilo</p></div><button class="link-button" data-action="edit-payments">Editar pagamentos</button></div><div class="payment-list">${state.payments.slice().sort((a, b) => a.day - b.day).slice(0, 3).map(paymentRow).join('')}</div></section></div>
     </div>
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Metas que vocês escolheram</h2><p class="panel-kicker">cada pequeno passo soma</p></div><button class="link-button" data-action="edit-goals">Editar metas</button></div><div class="goal-list">${state.goals.map(goalCard).join('')}</div></section>
@@ -1353,12 +1355,12 @@ function renderPersonal() {
   const limit = Number(state.limits[activePerson] || 0);
   return `<div class="view">${renderMonthHeader(`Pessoal de ${personLabel(activePerson)}`)}
     <section class="personal-summary">
-      ${metricCard('Meus gastos', spent, 'pessoais neste mês', 'heart', '#292929')}
+      ${metricCard('Meus gastos', spent, 'tudo que eu assumi neste mês', 'heart', '#f28fb1')}
       ${metricCard('Meu limite', limit, 'combinado do casal', 'target', '#262626')}
-      ${metricCard('Ainda disponível', limit - spent, 'dentro do meu limite', 'wallet', '#242424')}
+      ${metricCard('Ainda disponível', limit - spent, 'dentro do meu limite', 'wallet', '#5fd38d')}
     </section>
-    <div class="personal-toolbar"><div><h2 class="panel-title">Meus lançamentos pessoais</h2><p class="panel-kicker">${personLabel(activePerson)} · só os gastos desta pessoa</p></div><button class="primary-button" data-action="add-personal">${icons.plus} Novo gasto pessoal</button></div>
-    <section class="transaction-list">${txs.length ? txs.slice().sort((a, b) => b.date.localeCompare(a.date)).map(transactionItem).join('') : emptyState('Você ainda não registrou gastos pessoais neste mês.')}</section>
+    <div class="personal-toolbar"><div><h2 class="panel-title">Meus lançamentos</h2><p class="panel-kicker">${personLabel(activePerson)} · todos os gastos que esta pessoa assumiu</p></div><button class="primary-button" data-action="add-personal">${icons.plus} Novo gasto pessoal</button></div>
+    <section class="transaction-list">${txs.length ? txs.slice().sort((a, b) => b.date.localeCompare(a.date)).map(transactionItem).join('') : emptyState('Você ainda não assumiu gastos neste mês.')}</section>
   </div>`;
 }
 
@@ -1385,7 +1387,7 @@ function renderTransactionForm(editing) {
       <div class="form-row"><div class="field"><label for="amount">Valor</label><input id="amount" name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" value="${editing ? editing.amount : ''}" placeholder="0,00" required /></div><div class="field"><label for="date">Data</label><input id="date" name="date" type="date" value="${editing?.date || defaultDateForMonth()}" required /></div></div>
       <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste' || category === 'ajuste').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="field"><label for="person">Responsável</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
-      <p class="helper-note" id="person-note">${personal ? `Gasto pessoal vinculado a ${personLabel(person)}.` : 'Você pode marcar contas compartilhadas como Dos dois.'}</p>
+      <p class="helper-note" id="person-note">${personal ? `Gasto pessoal vinculado a ${personLabel(person)}.` : 'Você pode marcar contas compartilhadas como Casal.'}</p>
       <button class="form-submit" type="submit">${editing ? 'Salvar alterações' : 'Salvar lançamento'}</button>
       ${editing ? '<button class="secondary-button" type="button" data-action="cancel-edit" style="width:100%;margin-top:8px">Cancelar edição</button>' : ''}
     </form>
@@ -1402,7 +1404,7 @@ function syncTransactionPerson() {
   ownerField.disabled = personal;
   if (personal) ownerField.value = editing && isPersonalTransaction(editing) ? editing.person : activePerson;
   const note = document.querySelector('#person-note');
-  if (note) note.textContent = personal ? `Gasto pessoal vinculado a ${personLabel(ownerField.value)}.` : 'Você pode marcar contas compartilhadas como Dos dois.';
+  if (note) note.textContent = personal ? `Gasto pessoal vinculado a ${personLabel(ownerField.value)}.` : 'Você pode marcar contas compartilhadas como Casal.';
 }
 
 function renderIncomeSection() {
