@@ -1,4 +1,4 @@
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -309,7 +309,7 @@ function renderLogin() {
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
     <div class="profile-brand brand"><div class="brand-mark">${icons.heart}</div><p class="brand-name">casal finanças</p></div>
     <p class="eyebrow">orçamento a dois</p><h1 id="login-title">${chosen ? 'Digite a senha' : 'Quem está entrando?'}</h1>
-    <p class="profile-intro">${chosen ? 'Informe a sua senha para continuar.' : 'Escolha o seu perfil. Só as duas contas do casal têm acesso.'}</p><p class="helper-note" style="margin:-10px 0 16px">versão ${APP_VERSION}</p>
+    <p class="profile-intro">${chosen ? 'Informe a sua senha para continuar.' : 'Escolha o seu perfil. Só as duas contas do casal têm acesso.'}</p><p style="margin:0 0 18px"><span class="version-chip">v${APP_VERSION}</span></p>
     ${body}</section></main>`;
   document.querySelector('#login-error').textContent = loginError;
   document.querySelectorAll('[data-login-profile]').forEach((button) => button.addEventListener('click', () => {
