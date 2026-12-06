@@ -1,4 +1,4 @@
-const APP_VERSION = '0.12.0';
+const APP_VERSION = '0.12.1';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -680,7 +680,7 @@ function renderCards() {
     const upcoming = [];
     for (let i = 0; i < 24; i += 1) { const key = monthKeyFromIndex(startIdx + i); const sum = toCents(list.filter((inst) => installmentActiveIn(inst, key)).reduce((total, inst) => total + Number(inst.amount), 0)); if (sum > 0) upcoming.push([key, sum]); }
     const projection = upcoming.length ? `<p class="panel-kicker" style="margin:14px 0 6px">Quanto vem das parcelas em cada mês</p>${upcoming.map(([key, sum]) => `<div class="recon-row"><span>${monthTitle(key)}</span><span class="recon-value amount-out">${money(sum)}</span></div>`).join('')}` : '';
-    installmentPanel = `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Parcelados no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2><p class="panel-kicker">valor por mês e parcelas restantes, a partir de ${monthTitle(currentMonthKey())}</p></div>${icons.plus}</div>
+    installmentPanel = `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Parcelados no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2></div>${icons.plus}</div>
       <div class="salary-list">${rows || '<p class="helper-note">Nenhum parcelado neste cartão.</p>'}</div>${projection}
       <form id="inst-form" style="margin-top:14px">
         <div class="field"><label for="inst-description">O que está parcelado?</label><input id="inst-description" name="description" maxlength="120" placeholder="Ex.: celular, geladeira" required /></div>
@@ -736,7 +736,7 @@ function openCardModal(cardId) {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="cardedit-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="cardedit-title">Editar cartão</h2><p class="panel-kicker">já comprometido: ${money(cardUsed(card.id))}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="cardedit-title">Editar cartão</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="cardedit-form">
       <div class="form-row"><div class="field"><label for="ce-bank">Banco</label><select id="ce-bank" name="bank">${Object.entries(BANKS).map(([key, bank]) => `<option value="${key}" ${key === card.bank ? 'selected' : ''}>${bank.label}</option>`).join('')}</select></div><div class="field"><label for="ce-last4">Últimos 4 dígitos</label><input id="ce-last4" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="${escapeHtml(card.last4)}" required /></div></div>
       <div class="form-row"><div class="field"><label for="ce-limit">Limite (R$)</label><input id="ce-limit" name="limit" type="number" min="0" step="0.01" inputmode="decimal" value="${cardLimit(card) || ''}" placeholder="sem limite" /></div><div class="field"><label for="ce-owner">Titular</label><select id="ce-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === card.owner ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div></div>
@@ -802,11 +802,10 @@ function openInstallmentModal(instId) {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="instedit-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="instedit-title">Editar parcelado</h2><p class="panel-kicker">${escapeHtml(inst.description)} · ${installmentElapsed(inst)} de ${inst.total} já cobradas</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="instedit-title">Editar parcelado</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="instedit-form">
       <div class="field"><label for="ie-description">Descrição</label><input id="ie-description" name="description" maxlength="120" value="${escapeHtml(inst.description)}" required /></div>
       <div class="form-row"><div class="field"><label for="ie-amount">Valor por mês</label><input id="ie-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" value="${Number(inst.amount).toFixed(2)}" required /></div><div class="field"><label for="ie-count">Parcelas restantes</label><input id="ie-count" name="count" type="number" min="1" max="120" step="1" inputmode="numeric" value="${Math.max(1, installmentRemaining(inst))}" required /></div></div>
-      <p class="helper-note">As parcelas restantes contam a partir de ${monthTitle(currentMonthKey())}. Se você mudar o valor, os meses que já passaram continuam com o valor antigo.</p>
       <p class="helper-note" id="ie-error" role="alert"></p>
       <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
     </form></section>`;
@@ -860,7 +859,7 @@ function openInvoiceModal(cardId) {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="invoice-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="invoice-title">Alterar valor da fatura</h2><p class="panel-kicker">${escapeHtml(bankLabel(card.bank))} •••• ${escapeHtml(card.last4)} · o site mostra ${money(current)} em ${monthTitle(selectedMonth)}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="invoice-title">Alterar valor da fatura</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="invoice-form">
       <div class="field"><label for="invoice-value">Quanto é a fatura de verdade?</label><input id="invoice-value" name="value" type="number" inputmode="decimal" step="0.01" value="${current.toFixed(2)}" required /></div>
       <p class="helper-note" id="invoice-preview"></p>
@@ -895,7 +894,6 @@ function openMoveInvoiceModal(id) {
     <div class="modal-head"><div><h2 class="modal-title" id="mv-title">Em que fatura paga?</h2><p class="panel-kicker">${escapeHtml(exp.description)} · ${money(exp.amount)} · compra em ${formatDate(exp.date)}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="mv-form">
       <div class="field"><label for="mv-month">Mês da fatura (quando vence)</label><input id="mv-month" name="month" type="month" value="${current}" required /></div>
-      <p class="helper-note">Hoje está na fatura de ${monthTitle(current)}. A data da compra não muda.</p>
       <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
     </form></section>`;
   document.body.appendChild(backdrop);
@@ -1279,7 +1277,7 @@ function renderOverview() {
     </section>
     <div class="section-grid">
       <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
-      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastou no mês</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%;background:${usageColor(percent)}"></span></div></div>`; }).join('')}<div class="person-card casal-card"><div class="person-top"><span class="avatar casal-avatar">C</span><div><p class="person-name">Casal</p><p class="person-desc">gastos dos dois (jantar, contas da casa…)</p></div></div><div class="person-amount">${money(casalSpent)}</div></div></div><p class="helper-note">Felipe + Kauanny + Casal = ${money(toCents(people.reduce((sum, item) => sum + item.value, 0) + casalSpent))} em gastos no mês.</p></section>
+      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastou no mês</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%;background:${usageColor(percent)}"></span></div></div>`; }).join('')}<div class="person-card casal-card"><div class="person-top"><span class="avatar casal-avatar">C</span><div><p class="person-name">Casal</p></div></div><div class="person-amount">${money(casalSpent)}</div></div></div></section>
         <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Próximos pagamentos</h2></div><button class="link-button" data-action="edit-payments">Editar pagamentos</button></div><div class="payment-list">${state.payments.slice().sort((a, b) => a.day - b.day).slice(0, 3).map(paymentRow).join('')}</div></section></div>
     </div>
     <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Metas que vocês escolheram</h2></div><button class="link-button" data-action="edit-goals">Editar metas</button></div><div class="goal-list">${state.goals.map(goalCard).join('')}</div></section>
@@ -1320,10 +1318,9 @@ function renderReserves() {
       <form id="deposit-form">
         <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os dois (reserva e investimento)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
         <div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div>
-        <p class="helper-note">Em “Os dois”, o valor informado é adicionado a cada um: R$ 100 vira R$ 100 na reserva e R$ 100 no investimento. Antes de salvar, o site pede a sua confirmação, e o valor é descontado do saldo livre da Visão geral (no mês da data escolhida).</p>
         <button class="form-submit" type="submit">Adicionar</button>
       </form></section>
-    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado ainda. Tudo começa em zero.</p>'}</div></section>
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado.</p>'}</div></section>
     <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>reserva e investimento</small></div><span class="salary-value">Reserva ${money(t.reserva)}<small>Invest. ${money(t.investimento)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
   </div>`;
 }
@@ -1353,7 +1350,7 @@ function deleteDeposit(id) {
 }
 
 function metricCard(label, value, detail, icon, bg, exact = true, valueClass = '') {
-  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg}26;color:${bg}">${icons[icon]}</span></div><p class="metric-value ${valueClass}">${exact ? money(value) : compactMoney(value)}</p><p class="metric-detail">${detail}</p></article>`;
+  return `<article class="metric-card"><div class="metric-head"><span class="metric-label">${label}</span><span class="metric-icon" style="background:${bg}26;color:${bg}">${icons[icon]}</span></div><p class="metric-value ${valueClass}">${exact ? money(value) : compactMoney(value)}</p></article>`;
 }
 
 function paymentRow(payment) {
@@ -1384,7 +1381,7 @@ function renderPersonal() {
       ${metricCard('Meu limite', limit, 'combinado do casal', 'target', '#262626')}
       ${metricCard('Ainda disponível', limit - spent, 'dentro do meu limite', 'wallet', '#5fd38d')}
     </section>
-    <div class="personal-toolbar"><div><h2 class="panel-title">Meus lançamentos</h2><p class="panel-kicker">${personLabel(activePerson)} · todos os gastos que esta pessoa assumiu</p></div><button class="primary-button" data-action="add-personal">${icons.plus} Novo gasto pessoal</button></div>
+    <div class="personal-toolbar"><div><h2 class="panel-title">Meus lançamentos</h2></div><button class="primary-button" data-action="add-personal">${icons.plus} Novo gasto pessoal</button></div>
     <section class="transaction-list">${txs.length ? txs.slice().sort((a, b) => b.date.localeCompare(a.date)).map(transactionItem).join('') : emptyState('Você ainda não assumiu gastos neste mês.')}</section>
   </div>`;
 }
@@ -1405,14 +1402,12 @@ function renderTransactionForm(editing) {
   const personal = isPersonalTransaction({ type, category });
   const person = editing?.person || activePerson;
   return `<section class="form-card"><div class="panel-heading"><div>
-    <h2 class="panel-title">${editing ? 'Editar lançamento' : personal ? 'Novo gasto pessoal' : 'Adicionar lançamento'}</h2>
-    <p class="panel-kicker">${editing ? 'ajuste o que mudou' : 'registre assim que acontecer'}</p></div>${icons.sparkle}</div>
+    <h2 class="panel-title">${editing ? 'Editar lançamento' : personal ? 'Novo gasto pessoal' : 'Adicionar lançamento'}</h2></div>${icons.sparkle}</div>
     <form id="transaction-form">
       <div class="field"><label for="description">O que foi?</label><input id="description" name="description" value="${editing ? escapeHtml(editing.description) : ''}" placeholder="Ex.: feira do mês" required /></div>
       <div class="form-row"><div class="field"><label for="amount">Valor</label><input id="amount" name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" value="${editing ? editing.amount : ''}" placeholder="0,00" required /></div><div class="field"><label for="date">Data</label><input id="date" name="date" type="date" value="${editing?.date || defaultDateForMonth()}" required /></div></div>
       <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste' || category === 'ajuste').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="field"><label for="person">Responsável</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
-      <p class="helper-note" id="person-note">${personal ? `Gasto pessoal vinculado a ${personLabel(person)}.` : 'Você pode marcar contas compartilhadas como Casal.'}</p>
       <button class="form-submit" type="submit">${editing ? 'Salvar alterações' : 'Salvar lançamento'}</button>
       ${editing ? '<button class="secondary-button" type="button" data-action="cancel-edit" style="width:100%;margin-top:8px">Cancelar edição</button>' : ''}
     </form>
@@ -1541,7 +1536,7 @@ function openSettingsModal() {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="settings-title">Configurações</h2><p class="panel-kicker">${escapeHtml(personLabel(activePerson))} · versão ${APP_VERSION}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="settings-title">Configurações</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <div class="settings-list">${items.map(([key, icon, title, hint]) => `<button class="settings-item" type="button" data-setting="${key}"><span class="settings-icon">${icon}</span><span class="settings-copy"><strong>${title}</strong><small>${hint}</small></span></button>`).join('')}</div>
   </section>`;
   document.body.appendChild(backdrop);
@@ -1729,7 +1724,7 @@ function openBalanceModal() {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="balance-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="balance-title">Editar valor atual</h2><p class="panel-kicker">o site mostra ${money(current)} livre em ${monthTitle(selectedMonth)}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="balance-title">Editar valor atual</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="balance-form">
       <div class="field"><label for="balance-value">Quanto você tem de verdade?</label><input id="balance-value" name="value" type="number" inputmode="decimal" step="0.01" value="${current.toFixed(2)}" required /></div>
       <p class="helper-note" id="balance-preview"></p>
@@ -1764,7 +1759,6 @@ function openSalaryModal() {
       <div class="field"><label for="salary-person">Salário de quem?</label><select id="salary-person" name="person">${Object.keys(peopleNames).map((person) => `<option value="${person}" ${person === activePerson ? 'selected' : ''}>${personLabel(person)}</option>`).join('')}</select></div>
       <div class="form-row"><div class="field"><label for="salary-amount">Valor líquido recebido</label><input id="salary-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00" required /></div><div class="field"><label for="salary-period">Tipo de recebimento</label><select id="salary-period" name="salaryPeriod" required><option value="dia5">Salário dia 5</option><option value="dia20">Salário dia 20</option><option value="outro">Outro</option></select></div></div>
       <div class="field" id="salary-description-field" hidden style="display:none"><label for="salary-description">Descrição (opcional)</label><input id="salary-description" name="description" maxlength="120" placeholder="Ex.: bônus ou renda extra" disabled /></div>
-      <p class="helper-note">Este valor será somado à receita de ${monthTitle(selectedMonth)}. Outro registra uma entrada no mês, sem pedir data. Os salários já cadastrados não serão substituídos.</p>
       <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Adicionar salário</button></div>
     </form>
   </section>`;
