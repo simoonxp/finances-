@@ -1,4 +1,4 @@
-const APP_VERSION = '0.9.4';
+const APP_VERSION = '0.9.5';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1130,16 +1130,6 @@ function renderShell(content) {
   ];
   document.querySelector('#app').innerHTML = `
     <div class="app-shell">
-      <header class="topbar">
-        <div class="brand">
-          <div class="brand-mark">${icons.heart}</div>
-          <div><p class="brand-name">casal finanças</p><p class="brand-note">o dinheiro de vocês, no mesmo lugar</p></div>
-        </div>
-        <div class="top-actions">
-          <button class="soft-button" data-action="export" aria-label="Exportar backup">${icons.download}<span>Backup</span></button>
-          <button class="icon-button" data-action="import" aria-label="Importar backup">${icons.upload}</button>
-        </div>
-      </header>
       <div class="identity-strip"><span class="identity-person"><span class="avatar" style="${avatarStyle(activePerson)}">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="version-chip" title="Versão do site">v${APP_VERSION}</span><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span></span></div>
       <main class="page">${emptyNotice()}${content}</main>
       <nav class="tabbar" aria-label="Navegação principal">

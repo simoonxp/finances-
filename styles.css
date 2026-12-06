@@ -533,3 +533,5 @@ input, select, textarea, .field input, .field select { font-size: 16px; }
 .reserve-total .metric-card { background: var(--brown); }
 .reserve-total .metric-value { font-size: 30px; }
 .reserve-total .metric-label, .reserve-total .metric-detail { color: #a9cdbb; }
+.identity-strip { width: calc(100% - 32px); max-width: 1208px; margin: calc(14px + env(safe-area-inset-top)) auto 18px; flex-wrap: wrap; }
+.identity-side { flex-wrap: nowrap; }
