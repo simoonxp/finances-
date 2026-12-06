@@ -1,4 +1,4 @@
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.1';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -6,6 +6,7 @@ function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.5 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>',
   paw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.8" r="1.8"/><circle cx="14" cy="6.8" r="1.8"/><circle cx="17.5" cy="11" r="1.8"/><path d="M8 17c0-2.6 2-4.5 4-4.5s4 1.9 4 4.5c0 1.8-1.5 2.5-4 2.5s-4-.7-4-2.5Z"/></svg>',
   phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
@@ -185,7 +186,7 @@ function syncState() {
 }
 function updateSyncBadge() {
   const info = syncState();
-  document.querySelectorAll('.sync-badge:not([data-person-badge])').forEach((badge) => { badge.dataset.state = info.state; badge.textContent = info.label; });
+  document.querySelectorAll('.sync-badge:not([data-person-badge])').forEach((badge) => { badge.dataset.state = info.state; if (badge.classList.contains('status-pill')) { badge.innerHTML = `<span class="ver">v${APP_VERSION}</span>${escapeHtml(info.label)}`; } else { badge.textContent = info.label; } });
 }
 function cloudReady() { return cloud.loaded; }
 
@@ -1131,7 +1132,7 @@ function renderShell(content) {
   ];
   document.querySelector('#app').innerHTML = `
     <div class="app-shell">
-      <div class="identity-strip"><span class="identity-person"><span class="avatar" style="${avatarStyle(activePerson)}">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="version-chip" title="Versão do site">v${APP_VERSION}</span><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span><button class="icon-button settings-button" data-action="settings" aria-label="Configurações">${icons.gear}</button></span></div>
+      <div class="identity-strip"><span class="identity-person"><span class="avatar" style="${avatarStyle(activePerson)}">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="sync-badge status-pill" data-state="${syncState().state}" role="status" title="Versão do site e estado da sincronização"><span class="ver">v${APP_VERSION}</span>${syncState().label}</span><button class="icon-button settings-button" data-action="refresh-app" aria-label="Atualizar o app" title="Atualizar o app">${icons.refresh}</button><button class="icon-button settings-button" data-action="settings" aria-label="Configurações">${icons.gear}</button></span></div>
       <main class="page">${emptyNotice()}${content}</main>
       <nav class="tabbar" aria-label="Navegação principal">
         ${tabs.map(([id, icon, label]) => `<button class="tab ${activeView === id ? 'active' : ''}" data-view="${id}">${icon}<span>${label}</span></button>`).join('')}
@@ -1471,6 +1472,27 @@ function bindShellEvents() {
   if (limitEla) limitEla.addEventListener('input', () => { document.querySelector('#limit-ela-value').textContent = money(limitEla.value); });
 }
 
+// Busca a versão mais nova sem cache; se mudou, recarrega o app por dentro (sem precisar fechar e abrir).
+let updatingApp = false;
+async function updateApp() {
+  if (updatingApp) return;
+  updatingApp = true;
+  showToast('Verificando atualização…');
+  try {
+    const stamp = Date.now();
+    const urls = ['./', 'app.js', 'styles.css', 'config.js', 'manifest.json'];
+    const results = await Promise.all(urls.map((url) => fetch(`${url}${url === './' ? '?' : '?'}r=${stamp}`, { cache: 'reload' }).then((res) => (res.ok ? res.text() : ''))));
+    const match = /APP_VERSION\s*=\s*'([^']+)'/.exec(results[1] || '');
+    const latest = match ? match[1] : '';
+    if (latest && latest === APP_VERSION) { showToast(`Você já está na versão mais recente (v${APP_VERSION}).`); updatingApp = false; return; }
+    showToast(latest ? `Atualizando para a v${latest}…` : 'Atualizando…');
+    setTimeout(() => { const url = new URL(location.href); url.searchParams.set('r', String(stamp)); location.replace(url.toString()); }, 600);
+  } catch {
+    showToast('Sem conexão para atualizar. Tente de novo.');
+    updatingApp = false;
+  }
+}
+
 function openSettingsModal() {
   const items = [
     ['limits', icons.heart, 'Limites pessoais e salários', 'ajustar o orçamento do mês'],
@@ -1501,7 +1523,7 @@ function openSettingsModal() {
     if (key === 'export') { exportData(); return; }
     if (key === 'import') { document.querySelector('#import-file').click(); return; }
     if (key === 'password') { openPasswordModal(); return; }
-    if (key === 'refresh') { location.reload(); return; }
+    if (key === 'refresh') { updateApp(); return; }
     if (key === 'signout') { signOutApp(); }
   }));
 }
@@ -1522,6 +1544,7 @@ function handleAction(action) {
   }
   if (action === 'add-salary') { openSalaryModal(); return; }
   if (action === 'settings') { openSettingsModal(); return; }
+  if (action === 'refresh-app') { updateApp(); return; }
   if (action === 'edit-balance') { openBalanceModal(); return; }
   if (action === 'edit-payments') { openPaymentsModal(); return; }
   if (action === 'edit-goals') { openGoalModal(); return; }
