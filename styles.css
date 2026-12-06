@@ -523,3 +523,8 @@ h1 { letter-spacing: -.04em; }
 .people-grid .casal-card { grid-column: 1 / -1; background: #1f2a2b; }
 .casal-avatar { background: #cfefd8; color: #14342b; }
 .version-chip { letter-spacing: 0; }
+
+/* Sem zoom no celular: fonte de 16px nos campos evita o zoom automático do iOS ao tocar */
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+body, button, a, input, select { touch-action: manipulation; }
+input, select, textarea, .field input, .field select { font-size: 16px; }

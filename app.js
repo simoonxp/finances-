@@ -1,4 +1,4 @@
-const APP_VERSION = '0.9.1';
+const APP_VERSION = '0.9.2';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1817,5 +1817,10 @@ function saveGoalEdit(formData) {
 function showToast(message) {
   document.querySelector('.toast')?.remove(); const toast = document.createElement('div'); toast.className = 'toast'; toast.textContent = message; document.body.appendChild(toast); setTimeout(() => toast.remove(), 2600);
 }
+
+// Sem zoom: bloqueia o gesto de pinça e o toque duplo (o iOS ignora parte do meta viewport).
+['gesturestart', 'gesturechange', 'gestureend'].forEach((name) => document.addEventListener(name, (event) => event.preventDefault()));
+let lastTouchEnd = 0;
+document.addEventListener('touchend', (event) => { const now = Date.now(); if (now - lastTouchEnd < 300) event.preventDefault(); lastTouchEnd = now; }, { passive: false });
 
 boot();
