@@ -1,4 +1,4 @@
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.10.2';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1495,13 +1495,9 @@ async function updateApp() {
 
 function openSettingsModal() {
   const items = [
-    ['limits', icons.heart, 'Limites pessoais e salários', 'ajustar o orçamento do mês'],
-    ['payments', icons.calendar, 'Próximos pagamentos', 'editar contas e vencimentos'],
-    ['goals', icons.target, 'Metas', 'editar as metas do casal'],
     ['export', icons.download, 'Exportar backup', 'baixar uma cópia dos dados'],
     ['import', icons.upload, 'Importar backup', 'carregar uma cópia salva'],
     ['password', icons.sliders, 'Trocar minha senha', 'use pelo menos 8 caracteres'],
-    ['refresh', icons.sparkle, 'Atualizar o app', 'buscar a versão mais nova'],
     ['signout', icons.chevronRight, 'Sair da conta', 'volta para a escolha de perfil']
   ];
   const backdrop = document.createElement('div');
@@ -1517,13 +1513,9 @@ function openSettingsModal() {
   backdrop.querySelectorAll('[data-setting]').forEach((button) => button.addEventListener('click', () => {
     const key = button.dataset.setting;
     close();
-    if (key === 'limits') { activeView = 'planning'; editingTransactionId = null; transactionDraftType = 'variavel'; render(); return; }
-    if (key === 'payments') { openPaymentsModal(); return; }
-    if (key === 'goals') { openGoalModal(); return; }
     if (key === 'export') { exportData(); return; }
     if (key === 'import') { document.querySelector('#import-file').click(); return; }
     if (key === 'password') { openPasswordModal(); return; }
-    if (key === 'refresh') { updateApp(); return; }
     if (key === 'signout') { signOutApp(); }
   }));
 }
