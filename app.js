@@ -1,4 +1,4 @@
-const APP_VERSION = '0.17.1';
+const APP_VERSION = '0.17.2';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1565,7 +1565,7 @@ function advisorComments() {
   const totals = bucketTotals(null);
   if (totals.reserva + totals.investimento > 0) say('info', `No total, já são ${money(totals.reserva)} em reserva e ${money(totals.investimento)} investidos.`);
 
-  const due = (state.cards || []).map((card) => ({ card, total: cardTotal(card.id, M) })).filter((item) => item.total > 0).sort((a, b) => (Number(a.card.dueDay) || 99) - (Number(b.card.dueDay) || 99));
+  const due = (state.cards || []).map((card) => ({ card, total: cardTotal(card.id, M) })).filter((item) => item.total > 0).sort((a, b) => dueSortKey(a.card, M) - dueSortKey(b.card, M));
   if (due.length) {
     const sum = due.reduce((acc, item) => acc + item.total, 0);
     const first = due[0];
@@ -1594,17 +1594,29 @@ function renderAdvisor() {
   </div>`;
 }
 
+// Data em que a fatura de um mês vence (dia limitado ao tamanho do mês); null se o cartão não tem vencimento.
+function cardDueDate(card, monthKey) {
+  const due = Number(card.dueDay);
+  if (!due) return null;
+  const [y, m] = monthKey.split('-').map(Number);
+  return new Date(y, m - 1, Math.min(due, new Date(y, m, 0).getDate()));
+}
+function daysUntil(date) { const t = new Date(today.getFullYear(), today.getMonth(), today.getDate()); return Math.round((date - t) / 86400000); }
+function dueSortKey(card, monthKey) { const d = cardDueDate(card, monthKey); if (!d) return 1e9; const n = daysUntil(d); return n >= 0 ? n : 1e6 - n; }
+
 function renderCardsDue() {
   const cards = (state.cards || []).map((card) => ({ card, total: cardTotal(card.id, selectedMonth) }));
   if (!cards.length) return '';
-  cards.sort((x, y) => (Number(x.card.dueDay) || 99) - (Number(y.card.dueDay) || 99));
+  cards.sort((x, y) => dueSortKey(x.card, selectedMonth) - dueSortKey(y.card, selectedMonth));
   const sum = cards.reduce((acc, item) => acc + item.total, 0);
   const rows = cards.map(({ card, total }) => {
     const bank = BANKS[card.bank] || BANKS.outro;
     const due = Number(card.dueDay); const close = Number(card.closeDay);
-    const info = [close ? `fecha dia ${close}` : '', due ? `vence dia ${due}` : 'defina o vencimento'].filter(Boolean).join(' · ');
+    const date = cardDueDate(card, selectedMonth); const n = date ? daysUntil(date) : null;
+    const when = n === null ? '' : n === 0 ? 'vence hoje' : n > 0 ? `vence em ${n} ${n === 1 ? 'dia' : 'dias'}` : 'já venceu';
+    const info = (due && close) ? [`fecha dia ${close}`, `pagar até dia ${due}`, when].filter(Boolean).join(' · ') : 'toque para definir o dia que fecha e o último dia de pagar';
     const dayLabel = due ? String(due).padStart(2, '0') : '—';
-    return `<div class="payment-row"><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span></div><span class="payment-value amount-out">${money(total)}</span></div>`;
+    return `<div class="payment-row"${(due && close) ? '' : ` data-card-edit="${escapeHtml(card.id)}" style="cursor:pointer"`}><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span></div><span class="payment-value amount-out">${money(total)}</span></div>`;
   }).join('');
   return `<section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Crédito a pagar</h2></div><button class="link-button" data-view="cards">${money(sum)}</button></div><div class="payment-list">${rows}</div></section>`;
 }
