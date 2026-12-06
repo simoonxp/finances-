@@ -1,4 +1,4 @@
-const APP_VERSION = '0.9.5';
+const APP_VERSION = '0.10.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -6,6 +6,7 @@ function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80
 const peopleNames = { ele: 'Felipe Simon', ela: 'Kauanny Ramos' };
 
 const icons = {
+  gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>',
   paw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="11" r="1.8"/><circle cx="10" cy="6.8" r="1.8"/><circle cx="14" cy="6.8" r="1.8"/><circle cx="17.5" cy="11" r="1.8"/><path d="M8 17c0-2.6 2-4.5 4-4.5s4 1.9 4 4.5c0 1.8-1.5 2.5-4 2.5s-4-.7-4-2.5Z"/></svg>',
   phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
   bag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>',
@@ -1130,7 +1131,7 @@ function renderShell(content) {
   ];
   document.querySelector('#app').innerHTML = `
     <div class="app-shell">
-      <div class="identity-strip"><span class="identity-person"><span class="avatar" style="${avatarStyle(activePerson)}">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="version-chip" title="Versão do site">v${APP_VERSION}</span><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span></span></div>
+      <div class="identity-strip"><span class="identity-person"><span class="avatar" style="${avatarStyle(activePerson)}">${personInitials(activePerson)}</span><span><small>Conta conectada</small><strong>${personLabel(activePerson)}</strong></span></span><span class="identity-side"><span class="version-chip" title="Versão do site">v${APP_VERSION}</span><span class="sync-badge" data-state="${syncState().state}" role="status">${syncState().label}</span><button class="icon-button settings-button" data-action="settings" aria-label="Configurações">${icons.gear}</button></span></div>
       <main class="page">${emptyNotice()}${content}</main>
       <nav class="tabbar" aria-label="Navegação principal">
         ${tabs.map(([id, icon, label]) => `<button class="tab ${activeView === id ? 'active' : ''}" data-view="${id}">${icon}<span>${label}</span></button>`).join('')}
@@ -1470,6 +1471,41 @@ function bindShellEvents() {
   if (limitEla) limitEla.addEventListener('input', () => { document.querySelector('#limit-ela-value').textContent = money(limitEla.value); });
 }
 
+function openSettingsModal() {
+  const items = [
+    ['limits', icons.heart, 'Limites pessoais e salários', 'ajustar o orçamento do mês'],
+    ['payments', icons.calendar, 'Próximos pagamentos', 'editar contas e vencimentos'],
+    ['goals', icons.target, 'Metas', 'editar as metas do casal'],
+    ['export', icons.download, 'Exportar backup', 'baixar uma cópia dos dados'],
+    ['import', icons.upload, 'Importar backup', 'carregar uma cópia salva'],
+    ['password', icons.sliders, 'Trocar minha senha', 'use pelo menos 8 caracteres'],
+    ['refresh', icons.sparkle, 'Atualizar o app', 'buscar a versão mais nova'],
+    ['signout', icons.chevronRight, 'Sair da conta', 'volta para a escolha de perfil']
+  ];
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="settings-title">Configurações</h2><p class="panel-kicker">${escapeHtml(personLabel(activePerson))} · versão ${APP_VERSION}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="settings-list">${items.map(([key, icon, title, hint]) => `<button class="settings-item" type="button" data-setting="${key}"><span class="settings-icon">${icon}</span><span class="settings-copy"><strong>${title}</strong><small>${hint}</small></span></button>`).join('')}</div>
+  </section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  backdrop.querySelectorAll('[data-setting]').forEach((button) => button.addEventListener('click', () => {
+    const key = button.dataset.setting;
+    close();
+    if (key === 'limits') { activeView = 'planning'; editingTransactionId = null; transactionDraftType = 'variavel'; render(); return; }
+    if (key === 'payments') { openPaymentsModal(); return; }
+    if (key === 'goals') { openGoalModal(); return; }
+    if (key === 'export') { exportData(); return; }
+    if (key === 'import') { document.querySelector('#import-file').click(); return; }
+    if (key === 'password') { openPasswordModal(); return; }
+    if (key === 'refresh') { location.reload(); return; }
+    if (key === 'signout') { signOutApp(); }
+  }));
+}
+
 function handleAction(action) {
   if (action === 'switch-person') { switchPerson(); return; }
   if (!activePerson) { render(); return; }
@@ -1485,6 +1521,7 @@ function handleAction(action) {
     activeView = 'planning'; render(); document.querySelector('#description')?.focus(); return;
   }
   if (action === 'add-salary') { openSalaryModal(); return; }
+  if (action === 'settings') { openSettingsModal(); return; }
   if (action === 'edit-balance') { openBalanceModal(); return; }
   if (action === 'edit-payments') { openPaymentsModal(); return; }
   if (action === 'edit-goals') { openGoalModal(); return; }
