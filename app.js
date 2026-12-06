@@ -1,4 +1,4 @@
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.17.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1413,6 +1413,7 @@ function renderShell(content) {
     ['personal', icons.heart, 'Pessoal'],
     ['reserves', icons.trend, 'Reservas'],
     ['cards', icons.wallet, 'Cartões'],
+    ['advisor', icons.sparkle, 'Fin'],
   ];
   document.querySelector('#app').innerHTML = `
     <div class="app-shell">
@@ -1435,6 +1436,7 @@ function render() {
   if (activeView === 'transactions') renderShell(renderTransactions());
   if (activeView === 'personal') renderShell(renderPersonal());
   if (activeView === 'reserves') renderShell(renderReserves());
+  if (activeView === 'advisor') renderShell(renderAdvisor());
   if (activeView === 'planning') renderShell(renderPlanning());
   if (activeView === 'cards') renderShell(renderCards());
   if (activeView === 'log') renderShell(renderLog());
@@ -1493,6 +1495,102 @@ function renderReconciliation(t) {
     ${row('− Reserva e investimento', money(t.deposited), 'amount-info')}
     ${row('± Ajustes de saldo', signedMoney(t.adjustments), t.adjustments > 0 ? 'amount-in' : t.adjustments < 0 ? 'amount-out' : '')}
     ${row('= Livre agora', money(t.available), t.available < 0 ? 'amount-out' : 'amount-in', true)}</section>`;
+}
+
+function withMonth(key, fn) { const old = selectedMonth; selectedMonth = key; try { return fn(); } finally { selectedMonth = old; } }
+function monthSnapshot(key) {
+  return withMonth(key, () => {
+    const totals = monthTotals();
+    const cats = {};
+    monthTransactions().filter(countsAsExpense).forEach((tx) => { cats[tx.category] = toCents((cats[tx.category] || 0) + Number(tx.amount)); });
+    return { ...totals, cats };
+  });
+}
+
+// Fin: comentários automáticos sobre entradas, gastos, investimento e cartões do mês (calculados no próprio aparelho).
+function advisorComments() {
+  const M = selectedMonth; const P = monthKeyFromIndex(monthIndex(M) - 1);
+  const cur = monthSnapshot(M); const prev = monthSnapshot(P);
+  const out = [];
+  const say = (tone, text) => out.push({ tone, text });
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const label = (k) => (categoryMeta[k] || {}).label || k;
+  if (!cur.income && !cur.expenses && !cur.deposited) return [{ tone: 'info', text: 'Ainda não tem nada lançado neste mês. Assim que entrar um salário ou um gasto, eu comento por aqui.' }];
+
+  if (cur.income > 0) {
+    const used = pct(cur.income - cur.available, cur.income);
+    if (cur.available < 0) say('warn', `Atenção: o mês já está ${money(Math.abs(cur.available))} no vermelho. Vale segurar os gastos que dão para adiar.`);
+    else if (used >= 85) say('warn', `${used}% da entrada já saiu e sobram ${money(cur.available)}. Esse é o momento de pisar no freio.`);
+    else if (used <= 50) say('good', `Tranquilo por enquanto: só ${used}% da entrada saiu e ainda tem ${money(cur.available)} livres.`);
+    else say('info', `${used}% da entrada já saiu da conta. Restam ${money(cur.available)} livres.`);
+  }
+
+  if (M === currentMonthKey() && cur.expenses > 0) {
+    const day = today.getDate(); const dim = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+    if (day >= 7 && day < dim) {
+      const fixedNow = monthTransactions().filter((tx) => countsAsExpense(tx) && tx.type === 'fixo').reduce((acc, tx) => acc + Number(tx.amount), 0);
+      const projected = toCents(fixedNow + ((cur.expenses - fixedNow) / day) * dim);
+      if (cur.income > 0 && projected > cur.income - cur.deposited - cur.work) say('warn', `No ritmo atual, os gastos do mês (contas fixas mais o ritmo dos variáveis) chegam perto de ${money(projected)}, acima do que sobra da entrada. Dá tempo de ajustar.`);
+      else if (cur.income > 0) say('good', `No ritmo atual, os gastos fecham o mês em cerca de ${money(projected)}, dentro do que entrou.`);
+    }
+  }
+
+  if (prev.expenses > 0 && cur.expenses > 0) {
+    const diff = pct(cur.expenses - prev.expenses, prev.expenses);
+    if (diff >= 10) say('warn', `Os gastos estão ${diff}% acima de ${monthNames[Number(P.slice(5)) - 1]} (${money(cur.expenses)} contra ${money(prev.expenses)}).`);
+    else if (diff <= -10) say('good', `Boa! Os gastos caíram ${Math.abs(diff)}% em relação a ${monthNames[Number(P.slice(5)) - 1]}.`);
+    else say('info', `Os gastos estão parecidos com os de ${monthNames[Number(P.slice(5)) - 1]}: ${money(cur.expenses)} contra ${money(prev.expenses)}.`);
+  }
+
+  const ranked = Object.entries(cur.cats).sort((a, b) => b[1] - a[1]);
+  if (ranked.length && cur.expenses > 0) {
+    const [k, v] = ranked[0];
+    say('info', `${label(k)} é onde mais saiu dinheiro: ${money(v)}, ${pct(v, cur.expenses)}% dos gastos.`);
+    const jump = Object.entries(cur.cats).map(([key, value]) => [key, value - (prev.cats[key] || 0)]).filter(([, d]) => d >= 50).sort((a, b) => b[1] - a[1])[0];
+    if (jump && prev.expenses > 0) say('warn', `${label(jump[0])} subiu ${money(jump[1])} em relação ao mês passado.`);
+  }
+  const small = cur.cats.besteirinhas || 0;
+  if (small > 0) say(cur.income && small / cur.income > 0.08 ? 'warn' : 'info', `Besteirinhas: ${money(small)} no mês${cur.income ? ` (${pct(small, cur.income)}% da entrada)` : ''}. ${small / (cur.income || 1) > 0.08 ? 'Elas pesam mais do que parecem.' : 'Dentro do razoável.'}`);
+  const deliv = cur.cats.delivery || 0;
+  if (deliv > 0 && cur.income && deliv / cur.income > 0.1) say('warn', `Delivery já levou ${money(deliv)}, ${pct(deliv, cur.income)}% da entrada. Cozinhar em casa uma ou duas vezes por semana alivia.`);
+
+  if (cur.income > 0) {
+    const inv = pct(cur.deposited, cur.income);
+    if (cur.deposited <= 0) say('warn', 'Nada foi guardado ou investido neste mês. Separar um pouquinho logo que o salário cai ajuda a criar o hábito.');
+    else if (inv >= 15) say('good', `Você guardou ${money(cur.deposited)} (${inv}% da entrada). Está acima dos 10% que muita gente usa como meta.`);
+    else if (inv >= 10) say('good', `Você guardou ${money(cur.deposited)} (${inv}% da entrada). Bem encaminhado.`);
+    else say('info', `Você guardou ${money(cur.deposited)} (${inv}% da entrada). Uma meta comum é chegar em 10%.`);
+  }
+  const totals = bucketTotals(null);
+  if (totals.reserva + totals.investimento > 0) say('info', `No total, já são ${money(totals.reserva)} em reserva e ${money(totals.investimento)} investidos.`);
+
+  const due = (state.cards || []).map((card) => ({ card, total: cardTotal(card.id, M) })).filter((item) => item.total > 0).sort((a, b) => (Number(a.card.dueDay) || 99) - (Number(b.card.dueDay) || 99));
+  if (due.length) {
+    const sum = due.reduce((acc, item) => acc + item.total, 0);
+    const first = due[0];
+    say('info', `Crédito a pagar: ${money(sum)} nas faturas deste mês${Number(first.card.dueDay) ? `. A primeira vence dia ${first.card.dueDay} (${bankLabel(first.card.bank)}, ${money(first.total)})` : ''}.`);
+  }
+  const nextKey = monthKeyFromIndex(monthIndex(M) + 1);
+  const nextParcels = (state.cards || []).reduce((acc, card) => acc + cardInstallments(card.id).filter((inst) => installmentActiveIn(inst, nextKey)).reduce((sum, inst) => sum + instAmountIn(inst, nextKey), 0), 0);
+  if (nextParcels > 0) say('info', `Em ${monthNames[Number(nextKey.slice(5)) - 1]} já tem ${money(nextParcels)} de parcelas esperando.`);
+
+  if (!(solo && wsMembers.length < 2) && !guest) {
+    const ele = personalTransactions('ele').filter((tx) => tx.date.startsWith(M)).reduce((a, tx) => a + Number(tx.amount), 0);
+    const ela = personalTransactions('ela').filter((tx) => tx.date.startsWith(M)).reduce((a, tx) => a + Number(tx.amount), 0);
+    if (ele + ela > 0 && Math.abs(ele - ela) / (ele + ela) > 0.25) { const top = ele > ela ? 'ele' : 'ela'; say('info', `${personLabel(top)} gastou mais no individual: ${money(Math.max(ele, ela))} contra ${money(Math.min(ele, ela))}.`); }
+  }
+  return out;
+}
+
+function renderAdvisor() {
+  const comments = advisorComments();
+  return `<div class="view">
+    ${renderMonthHeader('Fin')}
+    <section class="advisor">
+      <div class="advisor-head"><span class="advisor-avatar">${icons.sparkle}</span><div><strong>Fin</strong></div></div>
+      ${comments.map((c) => `<div class="bubble bubble-${c.tone}">${escapeHtml(c.text)}</div>`).join('')}
+    </section>
+  </div>`;
 }
 
 function renderCardsDue() {
