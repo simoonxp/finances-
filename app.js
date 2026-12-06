@@ -1,4 +1,4 @@
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.12.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -67,6 +67,7 @@ const COLLECTIONS = ['incomes', 'transactions', 'payments', 'goals'];
 let sb = null;
 try { sb = window.supabase.createClient(window.CASAL_CONFIG.url, window.CASAL_CONFIG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }); } catch { sb = null; }
 
+let guest = false;
 let gate = 'checking'; // checking | login | denied | error | ok
 let loginError = '';
 let session = null;
@@ -133,6 +134,11 @@ function snapshotView(source) {
 
 function queueWrite(key, value) {
   const [collection, id] = key.split('/');
+  if (guest) {
+    if (collection === 'meta') { if (id === 'limits') remoteLimits = value; else if (value === null) remoteMeta.delete(id); else remoteMeta.set(id, { ...cleanRecord(value), id }); }
+    else if (value === null) remote[collection].delete(id); else remote[collection].set(id, { ...cleanRecord(value), id });
+    return;
+  }
   const entry = { value };
   overlay.set(key, entry);
   cloud.pending += 1; cloud.error = '';
@@ -178,6 +184,7 @@ function persist() {
 }
 
 function syncState() {
+  if (guest) return { state: 'guest', label: 'Convidado' };
   if (cloud.error) return { state: 'error', label: 'Erro ao salvar' };
   if (cloud.pending > 0) return { state: 'saving', label: 'Salvando…' };
   if (cloud.stalled) return { state: 'offline', label: 'Sem confirmação da nuvem' };
@@ -215,6 +222,7 @@ async function fetchAllRecords() {
 }
 
 async function reloadAll() {
+  if (guest) return;
   try {
     const rows = await fetchAllRecords();
     const next = { incomes: new Map(), transactions: new Map(), payments: new Map(), goals: new Map() };
@@ -287,48 +295,56 @@ function authMessage(error) {
   return 'Não foi possível entrar. Tente de novo.';
 }
 
-const PROFILE_KEY = 'casal-financas-profile';
-let loginProfile = null;
-try { const saved = localStorage.getItem(PROFILE_KEY); if (saved && Object.hasOwn(peopleNames, saved)) loginProfile = saved; } catch { /* opcional */ }
+const ACCOUNT_KEY = 'casal-financas-account';
+let savedAccount = null;
+try {
+  const raw = localStorage.getItem(ACCOUNT_KEY);
+  const parsed = raw ? JSON.parse(raw) : null;
+  if (parsed && typeof parsed.email === 'string' && parsed.email) savedAccount = { email: parsed.email, person: Object.hasOwn(peopleNames, parsed.person) ? parsed.person : null };
+  localStorage.removeItem('casal-financas-profile');
+} catch { /* opcional */ }
 
-function profileEmail(person) {
-  const email = window.CASAL_CONFIG && window.CASAL_CONFIG.profiles && window.CASAL_CONFIG.profiles[person];
-  return typeof email === 'string' ? email : '';
+function saveAccount(email, person) {
+  savedAccount = { email, person: Object.hasOwn(peopleNames, person) ? person : null };
+  try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(savedAccount)); } catch { /* opcional */ }
+}
+function forgetAccount() {
+  savedAccount = null;
+  try { localStorage.removeItem(ACCOUNT_KEY); } catch { /* opcional */ }
 }
 
 function renderLogin() {
-  const chosen = loginProfile && profileEmail(loginProfile) ? loginProfile : null;
-  const body = chosen ? `
-    <div class="profile-option" style="cursor:default"><span class="profile-avatar" style="${avatarStyle(chosen)}">${personInitials(chosen)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(chosen))}</strong><small>Perfil escolhido</small></span><button class="link-button" type="button" id="login-switch">trocar</button></div>
+  const account = savedAccount;
+  const chip = account ? `<div class="profile-option" style="cursor:default"><span class="profile-avatar" ${account.person ? `style="${avatarStyle(account.person)}"` : ''}>${account.person ? personInitials(account.person) : escapeHtml(account.email[0].toUpperCase())}</span><span class="profile-option-copy"><strong>${escapeHtml(account.person ? personLabel(account.person) : account.email)}</strong><small>${escapeHtml(account.email)}</small></span></div>` : '';
+  const emailField = account
+    ? `<input class="visually-hidden" type="text" name="username" autocomplete="username" value="${escapeHtml(account.email)}" tabindex="-1" aria-hidden="true" readonly />`
+    : `<div class="field"><label for="login-email">E-mail</label><input id="login-email" name="username" type="email" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" required /></div>`;
+  document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
+    <div class="profile-brand brand"><div class="brand-mark"><img src="logo-64.png" alt="" /></div><p class="brand-name">casal finanças</p></div>
+    <h1 id="login-title">${account ? 'Digite a senha' : 'Entrar'}</h1><p style="margin:0 0 18px"><span class="version-chip">v${APP_VERSION}</span></p>
+    ${chip}
     <form id="login-form" class="login-form">
-      <input class="visually-hidden" type="text" name="username" autocomplete="username" value="${escapeHtml(profileEmail(chosen))}" tabindex="-1" aria-hidden="true" readonly />
+      ${emailField}
       <div class="field"><label for="login-password">Senha</label><input id="login-password" name="password" type="password" autocomplete="current-password" required /></div>
       <p class="form-error" id="login-error" role="alert"></p>
       <button class="form-submit" type="submit" id="login-submit">Entrar</button>
-    </form>` : `
-    <div class="profile-options">${Object.keys(peopleNames).filter((person) => profileEmail(person)).map((person) => `<button class="profile-option" type="button" data-login-profile="${person}"><span class="profile-avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><span class="profile-option-copy"><strong>${escapeHtml(personLabel(person))}</strong><small>Entrar no meu perfil</small></span>${icons.chevronRight}</button>`).join('')}</div>
-    <p class="form-error" id="login-error" role="alert"></p>`;
-  document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="login-title">
-    <div class="profile-brand brand"><div class="brand-mark"><img src="logo-64.png" alt="" /></div><p class="brand-name">casal finanças</p></div>
-    <p class="eyebrow">orçamento a dois</p><h1 id="login-title">${chosen ? 'Digite a senha' : 'Quem está entrando?'}</h1>
-    <p class="profile-intro">${chosen ? 'Informe a sua senha para continuar.' : 'Escolha o seu perfil. Só as duas contas do casal têm acesso.'}</p><p style="margin:0 0 18px"><span class="version-chip">v${APP_VERSION}</span></p>
-    ${body}</section></main>`;
+    </form>
+    ${account ? '<button class="link-button login-switch" type="button" id="login-switch">Não sou eu · trocar conta</button>' : ''}
+    <div class="login-divider"><span>ou</span></div>
+    <button class="secondary-button login-guest" type="button" id="login-guest">Entrar como convidado</button>
+  </section></main>`;
   document.querySelector('#login-error').textContent = loginError;
-  document.querySelectorAll('[data-login-profile]').forEach((button) => button.addEventListener('click', () => {
-    loginProfile = button.dataset.loginProfile; loginError = '';
-    try { localStorage.setItem(PROFILE_KEY, loginProfile); } catch { /* opcional */ }
-    render();
-    document.querySelector('#login-password')?.focus();
-  }));
-  document.querySelector('#login-switch')?.addEventListener('click', () => { loginProfile = null; loginError = ''; try { localStorage.removeItem(PROFILE_KEY); } catch { /* opcional */ } render(); });
+  document.querySelector('#login-switch')?.addEventListener('click', () => { forgetAccount(); loginError = ''; render(); });
+  document.querySelector('#login-guest').addEventListener('click', () => enterGuest());
   const loginForm = document.querySelector('#login-form');
-  if (!loginForm) return;
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = loginForm.querySelector('#login-submit');
+    const email = account ? account.email : String(loginForm.querySelector('#login-email').value || '').trim().toLowerCase();
+    const password = loginForm.querySelector('#login-password').value;
     button.disabled = true; loginError = '';
     try {
-      const { data, error } = await sb.auth.signInWithPassword({ email: profileEmail(chosen), password: loginForm.querySelector('#login-password').value });
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw error;
       session = data.session; gate = 'checking'; render(); await enterApp();
     } catch (error) {
@@ -337,12 +353,35 @@ function renderLogin() {
   });
 }
 
+// Modo convidado: um orçamento de exemplo, só na memória deste aparelho. Nada vai para o banco de dados.
+function seedGuestData() {
+  const month = currentMonthKey();
+  const day = (n) => `${month}-${String(n).padStart(2, '0')}`;
+  const put = (col, rec) => remote[col].set(rec.id, rec);
+  put('incomes', { id: 'g-i1', description: 'Salário', amount: 3200, date: day(5), person: 'ele', kind: 'salary', salaryPeriod: 'dia5' });
+  put('incomes', { id: 'g-i2', description: 'Salário', amount: 2800, date: day(5), person: 'ela', kind: 'salary', salaryPeriod: 'dia5' });
+  put('transactions', { id: 'g-t1', description: 'Aluguel', amount: 1200, category: 'moradia', person: 'compartilhado', date: day(6), type: 'fixa' });
+  put('transactions', { id: 'g-t2', description: 'Mercado', amount: 312.4, category: 'mercado', person: 'compartilhado', date: day(8), type: 'variavel' });
+  put('transactions', { id: 'g-t3', description: 'Jantar', amount: 96, category: 'lazer', person: 'compartilhado', date: day(9), type: 'variavel' });
+  put('transactions', { id: 'g-t4', description: 'Lanche', amount: 32.5, category: 'delivery', person: 'ela', date: day(10), type: 'variavel' });
+  remoteMeta.set('card-g1', { id: 'card-g1', bank: 'nubank', last4: '1234', owner: 'compartilhado', limit: 1500 });
+  remoteMeta.set('cx-g1', { id: 'cx-g1', cardId: 'card-g1', description: 'Streaming', amount: 39.9, date: day(7), category: 'lazer' });
+}
+
+function enterGuest() {
+  resetLocalData();
+  guest = true; session = null; activePerson = 'ele'; gate = 'ok'; cloud.loaded = true; activeView = 'overview';
+  seedGuestData(); rebuildState(); render();
+  showToast('Modo convidado: tudo aqui é só para testar e nada é salvo.');
+}
+
 async function enterApp() {
   try {
     const { data, error } = await sb.rpc('my_person');
     if (error) throw error;
     if (!data) { gate = 'denied'; render(); return; }
     activePerson = data; gate = 'ok';
+    if (session && session.user && session.user.email) saveAccount(session.user.email, data);
     rebuildState(); render(); startCloud(); registerEntry();
   } catch {
     gate = 'error'; render();
@@ -350,6 +389,7 @@ async function enterApp() {
 }
 
 async function signOutApp() {
+  if (guest) { guest = false; resetLocalData(); activePerson = null; gate = 'login'; loginError = ''; render(); return; }
   if (cloud.pending > 0) { showToast('Espere terminar de salvar antes de sair.'); return; }
   await logEvent('Saiu do app');
   stopCloud();
@@ -383,12 +423,13 @@ let openLogFor = null;
 let hiddenAt = 0;
 
 function logEvent(text) {
+  if (guest) { logEntries = [{ at: Date.now(), person: activePerson, text: String(text).slice(0, 200) }, ...logEntries].slice(0, 300); return Promise.resolve(); }
   if (!sb || gate !== 'ok' || !activePerson) return Promise.resolve();
   return sb.from('activity_log').insert({ person: activePerson, text: String(text).slice(0, 200) }).then(() => {}, () => {});
 }
 
 function touchPresence(fields) {
-  if (!sb || gate !== 'ok' || !activePerson) return;
+  if (guest || !sb || gate !== 'ok' || !activePerson) return;
   sb.from('presence').upsert({ person: activePerson, ...fields }, { onConflict: 'person' }).then(() => {}, () => {});
 }
 
@@ -539,7 +580,7 @@ function renderPeople() {
     return `<section class="panel people-card"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div class="people-name"><p class="person-name">${personLabel(person)}${person === activePerson ? ' (você)' : ''}</p><p class="person-desc">${escapeHtml(when)}</p></div><span class="sync-badge" data-person-badge data-state="${online ? 'online' : 'offline-person'}">${status}</span></div>
       <div class="modal-actions people-actions"><button class="secondary-button" data-people-log="${person}" aria-expanded="${openLogFor === person}">${openLogFor === person ? 'Ocultar registro' : 'Ver registro'}</button><button class="secondary-button" data-people-share="${person}">${icons.upload} Compartilhar</button>${own}</div>${logHtml}</section>`;
   }).join('');
-  return `<section class="view"><div class="month-row"><div><p class="eyebrow">quem usa o orçamento</p><h1>Pessoas</h1></div></div>${cards}<p class="helper-note">O registro mostra quando cada um entrou e o que adicionou, editou ou removeu.</p></section>`;
+  return `<section class="view"><div class="month-row"><div><p class="eyebrow">quem usa o orçamento</p><h1>Pessoas</h1></div></div>${cards}</section>`;
 }
 
 let selectedCardId = null;
@@ -647,11 +688,11 @@ function renderCards() {
         <button class="form-submit" type="submit">Adicionar parcelado</button>
       </form></section>`;
   }
-  const detail = selected ? `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Gasto no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2><p class="panel-kicker">entra na fatura do mês da data escolhida</p></div>${icons.plus}</div>
+  const detail = selected ? `<section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Gasto no ${escapeHtml(bankLabel(selected.bank))} •••• ${escapeHtml(selected.last4)}</h2></div>${icons.plus}</div>
       <form id="cardexp-form">
         <div class="field"><label for="cx-description">O que foi?</label><input id="cx-description" name="description" maxlength="120" placeholder="Ex.: mercado, assinatura" required /></div>
         <div class="form-row"><div class="field"><label for="cx-amount">Valor</label><input id="cx-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="cx-date">Data</label><input id="cx-date" name="date" type="date" value="${defaultDateForMonth()}" required /></div></div>
-        <div class="field"><label for="cx-invoice">Fatura que paga (opcional)</label><input id="cx-invoice" name="invoiceMonth" type="month" /><small class="helper-note">Vazio = automático pelo fechamento/vencimento do cartão.</small></div>
+        <div class="field"><label for="cx-invoice">Fatura que paga (opcional)</label><input id="cx-invoice" name="invoiceMonth" type="month" /></div>
         <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
@@ -664,13 +705,11 @@ function renderCards() {
     </section>
     <div class="bank-grid">${tiles || '<p class="helper-note">Nenhum cartão ainda. Adicione o primeiro abaixo.</p>'}</div>
     ${detail}
-    <section class="form-card"><div class="panel-heading"><div><h2 class="panel-title">Adicionar cartão</h2><p class="panel-kicker">banco, 4 últimos dígitos e limite</p></div>${icons.plus}</div>
+    <section class="form-card"><div class="panel-heading"><div><h2 class="panel-title">Adicionar cartão</h2></div>${icons.plus}</div>
       <form id="card-form">
         <div class="form-row"><div class="field"><label for="card-bank">Banco</label><select id="card-bank" name="bank">${Object.entries(BANKS).map(([key, bank]) => `<option value="${key}">${bank.label}</option>`).join('')}</select></div><div class="field"><label for="card-last4">Últimos 4 dígitos</label><input id="card-last4" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" required /></div></div>
         <div class="form-row"><div class="field"><label for="card-limit">Limite do cartão (opcional)</label><input id="card-limit" name="limit" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 500,00" /></div><div class="field"><label for="card-owner">Titular</label><select id="card-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === activePerson ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div></div>
         <div class="form-row"><div class="field"><label for="card-close">Fatura fecha no dia</label><input id="card-close" name="closeDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 28" value="" /></div><div class="field"><label for="card-due">Fatura vence no dia</label><input id="card-due" name="dueDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 5" value="" /></div></div>
-        <p class="helper-note">Com fechamento e vencimento, cada compra cai sozinha na fatura certa (ex.: fecha dia 28 e vence dia 5: compra do dia 20/11 paga em 5/12). Deixe vazio para usar o mês da compra.</p>
-        <p class="helper-note">O limite usado soma as parcelas que ainda faltam e os gastos do mês atual em diante. O site não deixa lançar nada que passe do limite.</p>
         <button class="form-submit" type="submit">Adicionar cartão</button>
       </form></section></div>`;
 }
@@ -702,7 +741,6 @@ function openCardModal(cardId) {
       <div class="form-row"><div class="field"><label for="ce-bank">Banco</label><select id="ce-bank" name="bank">${Object.entries(BANKS).map(([key, bank]) => `<option value="${key}" ${key === card.bank ? 'selected' : ''}>${bank.label}</option>`).join('')}</select></div><div class="field"><label for="ce-last4">Últimos 4 dígitos</label><input id="ce-last4" name="last4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="${escapeHtml(card.last4)}" required /></div></div>
       <div class="form-row"><div class="field"><label for="ce-limit">Limite (R$)</label><input id="ce-limit" name="limit" type="number" min="0" step="0.01" inputmode="decimal" value="${cardLimit(card) || ''}" placeholder="sem limite" /></div><div class="field"><label for="ce-owner">Titular</label><select id="ce-owner" name="owner">${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${key === card.owner ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div></div>
       <div class="form-row"><div class="field"><label for="ce-close">Fatura fecha no dia</label><input id="ce-close" name="closeDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 28" value="${card.closeDay || ''}" /></div><div class="field"><label for="ce-due">Fatura vence no dia</label><input id="ce-due" name="dueDay" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="Ex.: 5" value="${card.dueDay || ''}" /></div></div>
-      <p class="helper-note">Com fechamento e vencimento, cada compra cai sozinha na fatura certa (ex.: fecha dia 28 e vence dia 5: compra do dia 20/11 paga em 5/12). Deixe vazio para usar o mês da compra.</p>
       <p class="helper-note" id="ce-error" role="alert"></p>
       <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar</button></div>
     </form></section>`;
@@ -905,8 +943,7 @@ function renderLog() {
   const rows = entries.map((entry) => `<div class="log-entry" data-tone="${tone(entry.text)}"><span class="avatar" style="${avatarStyle(entry.person)}">${personInitials(entry.person)}</span><div class="log-entry-main"><p class="log-entry-text">${escapeHtml(entry.text)}</p><p class="log-entry-meta">${escapeHtml(personLabel(entry.person))} · ${escapeHtml(formatWhen(entry.at))}</p></div></div>`).join('');
   return `<section class="view"><div class="month-row"><div><p class="eyebrow">tudo o que foi feito, e por quem</p><h1>Log</h1></div></div>
     <div class="transaction-toolbar"><div class="filter-row">${chips}</div></div>
-    <section class="panel log-panel">${rows || '<p class="helper-note">Nenhuma ação registrada ainda.</p>'}</section>
-    <p class="helper-note">Cada alteração fica gravada com o nome de quem estava logado. Mostra as últimas 300 ações.</p></section>`;
+    <section class="panel log-panel">${rows || '<p class="helper-note">Nenhuma ação registrada ainda.</p>'}</section></section>`;
 }
 
 function siteLink() { return `${location.origin}${location.pathname}`; }
@@ -915,7 +952,7 @@ function openShareModal(person) {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="share-title"></h2><p class="panel-kicker">envie o link do site</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="share-title"></h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <div class="field"><label for="share-link">Link do orçamento</label><input id="share-link" readonly /></div>
     <p class="helper-note"></p>
     <div class="modal-actions"><button class="secondary-button" type="button" data-copy>Copiar link</button><button class="form-submit" type="button" data-native-share>Enviar link</button></div>
@@ -940,7 +977,7 @@ function openPasswordModal() {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="password-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="password-title">Trocar senha</h2><p class="panel-kicker">use pelo menos 8 caracteres</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="password-title">Trocar senha</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="password-form">
       <div class="field"><label for="new-password">Nova senha</label><input id="new-password" name="password" type="password" minlength="8" autocomplete="new-password" required /></div>
       <div class="field"><label for="new-password2">Repita a nova senha</label><input id="new-password2" name="password2" type="password" minlength="8" autocomplete="new-password" required /></div>
@@ -1107,6 +1144,7 @@ function newRecordId(prefix) {
 }
 
 function personLabel(person) {
+  if (guest) return { ele: 'Você', ela: 'Parceiro(a)' }[person] || 'Casal';
   return peopleNames[person] || 'Casal';
 }
 
@@ -1200,14 +1238,13 @@ function signedMoney(value) { return value === 0 ? money(0) : `${value > 0 ? '+'
 function renderReconciliation(t) {
   const row = (label, value, tone = '', strong = false, extra = '') => `<div class="recon-row${strong ? ' recon-total' : ''}"><span>${label}</span><span class="recon-value ${tone}">${value}${extra}</span></div>`;
   const workNote = t.work > 0 ? ` <span class="transport-note">+ ${money(t.work)} Transporte</span>` : '';
-  return `<section class="panel recon-panel"><div class="panel-heading"><div><h2 class="panel-title">Conta fechada de ${monthTitle(selectedMonth)}</h2><p class="panel-kicker">o caminho do dinheiro, com centavos</p></div></div>
+  return `<section class="panel recon-panel"><div class="panel-heading"><div><h2 class="panel-title">Conta fechada de ${monthTitle(selectedMonth)}</h2></div></div>
     ${row('Entrou (salários e receitas)', money(t.income), 'amount-in')}
     ${row('− Gastos do mês', money(t.expenses), 'amount-out', false, workNote)}
     ${row('− Transporte de trabalho', money(t.work), 'amount-out')}
     ${row('− Reserva e investimento', money(t.deposited), 'amount-info')}
     ${row('± Ajustes de saldo', signedMoney(t.adjustments), t.adjustments > 0 ? 'amount-in' : t.adjustments < 0 ? 'amount-out' : '')}
-    ${row('= Livre agora', money(t.available), t.available < 0 ? 'amount-out' : 'amount-in', true)}
-    <p class="helper-note">Entrou − gastos − transporte de trabalho − reserva e investimento ± ajustes = livre. Os ajustes ficam separados para não misturar com o que entrou e saiu de verdade.</p></section>`;
+    ${row('= Livre agora', money(t.available), t.available < 0 ? 'amount-out' : 'amount-in', true)}</section>`;
 }
 
 function renderOverview() {
@@ -1228,7 +1265,7 @@ function renderOverview() {
     ${renderMonthHeader('Orçamento conjunto')}
     <section class="hero-card">
       <div class="hero-copy">
-        <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
+        <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
       <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">da entrada saiu</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Reserva e invest.</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
@@ -1241,11 +1278,11 @@ function renderOverview() {
       ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#7aa2f7', true, 'amount-info')}
     </section>
     <div class="section-grid">
-      <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2><p class="panel-kicker">os maiores pedaços do orçamento</p></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
-      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2><p class="panel-kicker">liberdade sem perder o combinado</p></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastou no mês</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%;background:${usageColor(percent)}"></span></div></div>`; }).join('')}<div class="person-card casal-card"><div class="person-top"><span class="avatar casal-avatar">C</span><div><p class="person-name">Casal</p><p class="person-desc">gastos dos dois (jantar, contas da casa…)</p></div></div><div class="person-amount">${money(casalSpent)}</div></div></div><p class="helper-note">Felipe + Kauanny + Casal = ${money(toCents(people.reduce((sum, item) => sum + item.value, 0) + casalSpent))} em gastos no mês.</p></section>
-        <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Próximos pagamentos</h2><p class="panel-kicker">para o mês seguir tranquilo</p></div><button class="link-button" data-action="edit-payments">Editar pagamentos</button></div><div class="payment-list">${state.payments.slice().sort((a, b) => a.day - b.day).slice(0, 3).map(paymentRow).join('')}</div></section></div>
+      <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
+      <div><section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Um limite para cada um</h2></div><button class="link-button" data-view="planning">editar</button></div><div class="people-grid">${people.map(({ person, value }, index) => { const limit = state.limits[person] || 0; const percent = limit ? Math.min(100, Math.round(value / limit * 100)) : 0; return `<div class="person-card ${index ? 'sage-card' : ''}"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div><p class="person-name">${personLabel(person)}</p><p class="person-desc">gastou no mês</p></div></div><div class="person-amount">${money(value)}</div><span class="person-limit">de ${money(limit)} combinados</span><div class="person-bar"><span style="width:${percent}%;background:${usageColor(percent)}"></span></div></div>`; }).join('')}<div class="person-card casal-card"><div class="person-top"><span class="avatar casal-avatar">C</span><div><p class="person-name">Casal</p><p class="person-desc">gastos dos dois (jantar, contas da casa…)</p></div></div><div class="person-amount">${money(casalSpent)}</div></div></div><p class="helper-note">Felipe + Kauanny + Casal = ${money(toCents(people.reduce((sum, item) => sum + item.value, 0) + casalSpent))} em gastos no mês.</p></section>
+        <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Próximos pagamentos</h2></div><button class="link-button" data-action="edit-payments">Editar pagamentos</button></div><div class="payment-list">${state.payments.slice().sort((a, b) => a.day - b.day).slice(0, 3).map(paymentRow).join('')}</div></section></div>
     </div>
-    <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Metas que vocês escolheram</h2><p class="panel-kicker">cada pequeno passo soma</p></div><button class="link-button" data-action="edit-goals">Editar metas</button></div><div class="goal-list">${state.goals.map(goalCard).join('')}</div></section>
+    <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Metas que vocês escolheram</h2></div><button class="link-button" data-action="edit-goals">Editar metas</button></div><div class="goal-list">${state.goals.map(goalCard).join('')}</div></section>
   </div>`;
 }
 
@@ -1279,15 +1316,15 @@ function renderReserves() {
       ${metricCard('Reserva', all.reserva, `neste mês: ${money(month.reserva)}`, 'wallet', '#7aa2f7', true, 'amount-info')}
       ${metricCard('Investimento', all.investimento, `neste mês: ${money(month.investimento)}`, 'trend', '#5fd38d', true, 'amount-in')}
     </section>
-    <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2><p class="panel-kicker">tudo aqui é lançado à mão</p></div>${icons.plus}</div>
+    <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2></div>${icons.plus}</div>
       <form id="deposit-form">
         <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os dois (reserva e investimento)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
         <div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div>
         <p class="helper-note">Em “Os dois”, o valor informado é adicionado a cada um: R$ 100 vira R$ 100 na reserva e R$ 100 no investimento. Antes de salvar, o site pede a sua confirmação, e o valor é descontado do saldo livre da Visão geral (no mês da data escolhida).</p>
         <button class="form-submit" type="submit">Adicionar</button>
       </form></section>
-    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2><p class="panel-kicker">os últimos 30 lançamentos</p></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado ainda. Tudo começa em zero.</p>'}</div></section>
-    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2><p class="panel-kicker">quanto entrou em cada destino</p></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>reserva e investimento</small></div><span class="salary-value">Reserva ${money(t.reserva)}<small>Invest. ${money(t.investimento)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
+    <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado ainda. Tudo começa em zero.</p>'}</div></section>
+    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>reserva e investimento</small></div><span class="salary-value">Reserva ${money(t.reserva)}<small>Invest. ${money(t.investimento)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
   </div>`;
 }
 
@@ -1397,10 +1434,10 @@ function syncTransactionPerson() {
 
 function renderIncomeSection() {
   const incomes = state.incomes.filter((income) => income.date.startsWith(selectedMonth));
-  return `<section class="form-card salary-section"><div class="panel-heading"><div><h2 class="panel-title">Salários e receita do mês</h2><p class="panel-kicker">cada entrada somada ao orçamento</p></div>${icons.wallet}</div>
+  return `<section class="form-card salary-section"><div class="panel-heading"><div><h2 class="panel-title">Salários e receita do mês</h2></div>${icons.wallet}</div>
     <button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button>
     <div class="salary-list">${incomes.length ? incomes.slice().sort((a, b) => b.date.localeCompare(a.date)).map((income) => `<div class="salary-row"><div><strong>${escapeHtml(income.description)}</strong><small>${personLabel(income.person)} · ${salaryDateLabel(income)}</small></div><span class="salary-value amount-in">${money(income.amount)}</span></div>`).join('') : '<p class="helper-note">Nenhum salário ou receita cadastrado neste mês.</p>'}</div>
-    <form id="income-form"><div class="field"><label for="income">Total que entrou</label><input id="income" name="income" type="number" min="0" step="0.01" value="${monthIncome()}" required /></div><p class="helper-note">O ajuste do total preserva os salários cadastrados e registra somente a diferença no orçamento conjunto.</p><button class="form-submit" type="submit">Atualizar receita</button></form>
+    <form id="income-form"><div class="field"><label for="income">Total que entrou</label><input id="income" name="income" type="number" min="0" step="0.01" value="${monthIncome()}" required /></div><button class="form-submit" type="submit">Atualizar receita</button></form>
   </section>`;
 }
 
@@ -1412,10 +1449,10 @@ function renderPlanning() {
   const editing = editingTransactionId ? state.transactions.find((tx) => tx.id === editingTransactionId) : null;
   return `<div class="view">${renderMonthHeader('Planejamento')}
     <div class="planning-grid">${renderTransactionForm(editing)}
-      <section class="form-card"><div class="panel-heading"><div><h2 class="panel-title">Limites pessoais</h2><p class="panel-kicker">um combinado que protege o conjunto</p></div>${icons.heart}</div><div class="range-block"><div class="range-head"><label for="limit-ele">Limite de ${personLabel('ele')}</label><span class="range-value" id="limit-ele-value">${money(state.limits.ele)}</span></div><input id="limit-ele" type="range" min="0" max="2500" step="50" value="${state.limits.ele}" /></div><div class="range-block"><div class="range-head"><label for="limit-ela">Limite de ${personLabel('ela')}</label><span class="range-value" id="limit-ela-value">${money(state.limits.ela)}</span></div><input id="limit-ela" type="range" min="0" max="2500" step="50" value="${state.limits.ela}" /></div><p class="helper-note">O limite pessoal é só para gastos livres. Contas da casa e escolhas compartilhadas continuam no orçamento conjunto.</p><button class="form-submit" data-action="save-limits">Salvar limites</button></section>
+      <section class="form-card"><div class="panel-heading"><div><h2 class="panel-title">Limites pessoais</h2></div>${icons.heart}</div><div class="range-block"><div class="range-head"><label for="limit-ele">Limite de ${personLabel('ele')}</label><span class="range-value" id="limit-ele-value">${money(state.limits.ele)}</span></div><input id="limit-ele" type="range" min="0" max="2500" step="50" value="${state.limits.ele}" /></div><div class="range-block"><div class="range-head"><label for="limit-ela">Limite de ${personLabel('ela')}</label><span class="range-value" id="limit-ela-value">${money(state.limits.ela)}</span></div><input id="limit-ela" type="range" min="0" max="2500" step="50" value="${state.limits.ela}" /></div><button class="form-submit" data-action="save-limits">Salvar limites</button></section>
       ${renderIncomeSection()}
     </div>
-    <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Backup e compartilhamento</h2><p class="panel-kicker">leve o orçamento de um iPhone para o outro</p></div>${icons.download}</div><p class="helper-note">Os dados ficam salvos na nuvem e aparecem para os dois automaticamente. Use o backup para guardar uma cópia ou para trazer dados de outro navegador; a importação só adiciona o que falta e nunca apaga.</p><div class="modal-actions"><button class="secondary-button" data-action="export">${icons.download} Exportar dados</button><button class="secondary-button" data-action="import">${icons.upload} Importar dados</button></div>${hasNovemberBackup() ? `<p class="helper-note">Uma cópia dos dados anteriores à limpeza foi guardada neste aparelho.</p><button class="secondary-button" data-action="export-before-reset" style="width:100%;margin-top:10px">Baixar backup anterior à limpeza de novembro</button>` : ''}</section>
+    <section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Backup e compartilhamento</h2></div>${icons.download}</div><div class="modal-actions"><button class="secondary-button" data-action="export">${icons.download} Exportar dados</button><button class="secondary-button" data-action="import">${icons.upload} Importar dados</button></div>${hasNovemberBackup() ? `<p class="helper-note">Uma cópia dos dados anteriores à limpeza foi guardada neste aparelho.</p><button class="secondary-button" data-action="export-before-reset" style="width:100%;margin-top:10px">Baixar backup anterior à limpeza de novembro</button>` : ''}</section>
   </div>`;
 }
 
@@ -1500,6 +1537,7 @@ function openSettingsModal() {
     ['password', icons.sliders, 'Trocar minha senha', 'use pelo menos 8 caracteres'],
     ['signout', icons.chevronRight, 'Sair da conta', 'volta para a escolha de perfil']
   ];
+  if (guest) { items.splice(0, items.length, ['log', icons.list, 'Log', 'tudo o que foi feito aqui'], ['signout', icons.chevronRight, 'Sair do modo convidado', 'volta para a tela de entrada']); }
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -1721,7 +1759,7 @@ function openSalaryModal() {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="salary-modal-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="salary-modal-title">Adicionar salário</h2><p class="panel-kicker">uma nova entrada para o orçamento do casal</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="salary-modal-title">Adicionar salário</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="salary-form">
       <div class="field"><label for="salary-person">Salário de quem?</label><select id="salary-person" name="person">${Object.keys(peopleNames).map((person) => `<option value="${person}" ${person === activePerson ? 'selected' : ''}>${personLabel(person)}</option>`).join('')}</select></div>
       <div class="form-row"><div class="field"><label for="salary-amount">Valor líquido recebido</label><input id="salary-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00" required /></div><div class="field"><label for="salary-period">Tipo de recebimento</label><select id="salary-period" name="salaryPeriod" required><option value="dia5">Salário dia 5</option><option value="dia20">Salário dia 20</option><option value="outro">Outro</option></select></div></div>
@@ -1748,14 +1786,13 @@ function openPaymentsModal() {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="payments-modal-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="payments-modal-title">Editar pagamentos</h2><p class="panel-kicker">ajuste os compromissos já cadastrados</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="payments-modal-title">Editar pagamentos</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <div class="payment-list">${state.payments.slice().sort((a, b) => a.day - b.day).map(paymentRow).join('') || emptyState('Nenhum pagamento cadastrado.')}</div>
     ${state.payments.length ? `<form id="payment-edit-form" style="margin-top:22px">
       <div class="field"><label for="payment-edit-id">Qual pagamento você quer editar?</label><select id="payment-edit-id" name="id">${state.payments.slice().sort((a, b) => a.day - b.day).map((payment) => `<option value="${escapeHtml(payment.id)}">${escapeHtml(payment.description)}</option>`).join('')}</select></div>
       <div class="field"><label for="payment-edit-description">Descrição</label><input id="payment-edit-description" name="description" maxlength="120" required /></div>
       <div class="form-row"><div class="field"><label for="payment-edit-amount">Valor</label><input id="payment-edit-amount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required /></div><div class="field"><label for="payment-edit-day">Dia do vencimento</label><input id="payment-edit-day" name="day" type="number" inputmode="numeric" min="1" max="31" step="1" required /></div></div>
       <div class="field"><label for="payment-edit-detail">Observação (opcional)</label><input id="payment-edit-detail" name="detail" maxlength="160" placeholder="Ex.: débito automático" /></div>
-      <p class="helper-note">Sem observação, o app mostra automaticamente o dia do vencimento. A marcação de pago ou pendente será preservada.</p>
       <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Salvar alterações</button></div>
     </form>` : ''}
   </section>`;
@@ -1808,7 +1845,7 @@ function openGoalModal() {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="goal-modal-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="goal-modal-title">Editar metas</h2><p class="panel-kicker">atualize os planos que vocês já escolheram</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="goal-modal-title">Editar metas</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     ${state.goals.length ? `<form id="goal-edit-form">
       <div class="field"><label for="goal-edit-id">Qual meta você quer editar?</label><select id="goal-edit-id" name="id">${state.goals.map((goal) => `<option value="${escapeHtml(goal.id)}">${escapeHtml(goal.name)}</option>`).join('')}</select></div>
       <div class="field"><label for="goal-edit-name">Nome da meta</label><input id="goal-edit-name" name="name" maxlength="120" required /></div>
