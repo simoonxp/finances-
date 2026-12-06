@@ -1,4 +1,4 @@
-const APP_VERSION = '37';
+const APP_VERSION = '38';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1223,7 +1223,8 @@ function renderReconciliation(t) {
 function renderOverview() {
   const totals = monthTotals();
   const { income, expenses, deposited, available } = totals;
-  const usedPercent = income ? Math.min(100, Math.round((expenses / income) * 100)) : 0;
+  // O anel mostra quanto da entrada já saiu da conta (gastos + transporte + reserva/investimento ± ajustes): bate com o "livre agora".
+  const usedPercent = income ? Math.max(0, Math.min(100, Math.round(((income - available) / income) * 100))) : (available < 0 ? 100 : 0);
   const txs = monthTransactions().filter(countsAsExpense);
   const categoryTotals = Object.keys(categoryMeta).map((key) => ({ key, value: txs.filter((tx) => tx.category === key).reduce((sum, tx) => sum + Number(tx.amount), 0) })).filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
   const fixed = txs.filter((tx) => tx.type === 'fixo').reduce((sum, tx) => sum + Number(tx.amount), 0);
@@ -1239,7 +1240,7 @@ function renderOverview() {
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div><p class="hero-sub">Depois de considerar o que já saiu, o casal ainda tem este valor para decidir com calma.</p></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
-      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">usado</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Reserva e invest.</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
+      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">da entrada saiu</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Reserva e invest.</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
     </section>
     ${renderReconciliation(totals)}
     <section class="metric-grid">
