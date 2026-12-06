@@ -1,4 +1,4 @@
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.14.1';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1379,6 +1379,21 @@ function renderReconciliation(t) {
     ${row('= Livre agora', money(t.available), t.available < 0 ? 'amount-out' : 'amount-in', true)}</section>`;
 }
 
+function renderCardsDue() {
+  const cards = (state.cards || []).map((card) => ({ card, total: cardTotal(card.id, selectedMonth) }));
+  if (!cards.length) return '';
+  cards.sort((x, y) => (Number(x.card.dueDay) || 99) - (Number(y.card.dueDay) || 99));
+  const sum = cards.reduce((acc, item) => acc + item.total, 0);
+  const rows = cards.map(({ card, total }) => {
+    const bank = BANKS[card.bank] || BANKS.outro;
+    const due = Number(card.dueDay); const close = Number(card.closeDay);
+    const info = [close ? `fecha dia ${close}` : '', due ? `vence dia ${due}` : 'defina o vencimento'].filter(Boolean).join(' · ');
+    const dayLabel = due ? String(due).padStart(2, '0') : '—';
+    return `<div class="payment-row"><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span></div><span class="payment-value amount-out">${money(total)}</span></div>`;
+  }).join('');
+  return `<section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Crédito a pagar</h2></div><button class="link-button" data-view="cards">${money(sum)}</button></div><div class="payment-list">${rows}</div></section>`;
+}
+
 function renderOverview() {
   const totals = monthTotals();
   const { income, expenses, deposited, available } = totals;
@@ -1402,6 +1417,7 @@ function renderOverview() {
       </div>
       <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">da entrada saiu</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Reserva e invest.</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
     </section>
+    ${renderCardsDue()}
     ${renderReconciliation(totals)}
     <section class="metric-grid">
       ${metricCard('Contas fixas', fixed, 'recorrentes no mês', 'home', '#7aa2f7')}
