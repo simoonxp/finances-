@@ -1,4 +1,4 @@
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.14.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -68,6 +68,7 @@ let sb = null;
 try { sb = window.supabase.createClient(window.CASAL_CONFIG.url, window.CASAL_CONFIG.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }); } catch { sb = null; }
 
 let guest = false;
+let wsId = null; let wsMembers = [];
 let solo = false; // conta própria (cadastro): orçamento privado em user_records
 let loginMode = 'login'; // login | register
 let loginNotice = '';
@@ -151,7 +152,7 @@ function queueWrite(key, value) {
     const result = value === null
       ? await sb.from(recordsTable()).delete().eq('collection', collection).eq('id', id)
       : (solo
-        ? await sb.from('user_records').upsert({ owner: session.user.id, collection, id, data: cleanRecord(value) }, { onConflict: 'owner,collection,id' })
+        ? await sb.from('user_records').upsert({ workspace_id: wsId, collection, id, data: cleanRecord(value) }, { onConflict: 'workspace_id,collection,id' })
         : await sb.from('records').upsert({ collection, id, data: cleanRecord(value) }, { onConflict: 'collection,id' }));
     if (result.error) throw result.error;
   });
@@ -269,8 +270,10 @@ function startCloud() {
   channel = sb.channel('casal', { config: { presence: { key: channelKey } } });
   if (solo) {
     channel = channel
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_records', filter: `owner=eq.${session.user.id}` }, onRecordChange)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_log', filter: `owner=eq.${session.user.id}` }, onLogInsert);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'user_records', filter: `workspace_id=eq.${wsId}` }, onRecordChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'workspace_members', filter: `workspace_id=eq.${wsId}` }, onMemberChange)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_log', filter: `workspace_id=eq.${wsId}` }, onLogInsert)
+      .on('presence', { event: 'sync' }, () => refreshPeopleView());
   } else {
     channel = channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, onRecordChange)
@@ -420,7 +423,20 @@ async function enterApp() {
     const { data, error } = await sb.rpc('my_person');
     if (error) throw error;
     solo = !data;
-    activePerson = data || 'ele'; gate = 'ok';
+    activePerson = data || 'ele';
+    if (solo) {
+      const mail = (session && session.user && session.user.email) || '';
+      const base = mail.split('@')[0] || 'Eu';
+      const made = await sb.rpc('get_or_create_workspace', { p_name: base.charAt(0).toUpperCase() + base.slice(1) });
+      if (made.error || !made.data) throw (made.error || new Error('sem orçamento'));
+      wsId = made.data;
+      const mem = await sb.from('workspace_members').select('person,name,email,last_enter,last_seen');
+      if (mem.error) throw mem.error;
+      setMembers(mem.data);
+      const mine = wsMembers.find((m) => m.email && mail && m.email.toLowerCase() === mail.toLowerCase());
+      if (mine) activePerson = mine.person;
+    }
+    gate = 'ok';
     if (session && session.user && session.user.email) saveAccount(session.user.email, solo ? null : data);
     rebuildState(); render(); startCloud(); registerEntry();
   } catch {
@@ -434,7 +450,7 @@ async function signOutApp() {
   await logEvent('Saiu do app');
   stopCloud();
   try { await sb.auth.signOut(); } catch { /* sessão local limpa abaixo */ }
-  session = null; activePerson = null; solo = false; resetLocalData(); gate = 'login'; loginError = ''; loginMode = 'login'; loginNotice = ''; render();
+  session = null; activePerson = null; solo = false; wsId = null; wsMembers = []; resetLocalData(); gate = 'login'; loginError = ''; loginMode = 'login'; loginNotice = ''; render();
 }
 
 async function boot() {
@@ -465,12 +481,13 @@ let hiddenAt = 0;
 function logEvent(text) {
   if (guest) { logEntries = [{ at: Date.now(), person: activePerson, text: String(text).slice(0, 200) }, ...logEntries].slice(0, 300); return Promise.resolve(); }
   if (!sb || gate !== 'ok' || !activePerson) return Promise.resolve();
-  if (solo) return sb.from('user_log').insert({ text: String(text).slice(0, 200) }).then(() => {}, () => {});
+  if (solo) return sb.from('user_log').insert({ workspace_id: wsId, person: activePerson, text: String(text).slice(0, 200) }).then(() => {}, () => {});
   return sb.from('activity_log').insert({ person: activePerson, text: String(text).slice(0, 200) }).then(() => {}, () => {});
 }
 
 function touchPresence(fields) {
-  if (guest || solo || !sb || gate !== 'ok' || !activePerson) return;
+  if (guest || !sb || gate !== 'ok' || !activePerson) return;
+  if (solo) { sb.from('workspace_members').update(fields).eq('person', activePerson).then(() => {}, () => {}); return; }
   sb.from('presence').upsert({ person: activePerson, ...fields }, { onConflict: 'person' }).then(() => {}, () => {});
 }
 
@@ -483,8 +500,12 @@ function registerEntry() {
 
 async function loadPeopleData() {
   if (solo) {
-    const log = await sb.from('user_log').select('at,text').order('at', { ascending: false }).limit(300);
-    if (!log.error) logEntries = log.data.map((row) => ({ at: Date.parse(row.at), person: 'ele', text: row.text }));
+    const [mem, log] = await Promise.all([
+      sb.from('workspace_members').select('person,name,email,last_enter,last_seen'),
+      sb.from('user_log').select('at,person,text').order('at', { ascending: false }).limit(300)
+    ]);
+    if (!mem.error) setMembers(mem.data);
+    if (!log.error) logEntries = log.data.map((row) => ({ at: Date.parse(row.at), person: row.person || 'ele', text: row.text }));
     return;
   }
   const [presence, log] = await Promise.all([
@@ -494,6 +515,14 @@ async function loadPeopleData() {
   if (!presence.error) { presenceDocs = {}; presence.data.forEach((row) => { presenceDocs[row.person] = { lastEnter: Date.parse(row.last_enter), lastSeen: Date.parse(row.last_seen) }; }); }
   if (!log.error) logEntries = log.data.map((row) => ({ at: Date.parse(row.at), person: row.person, text: row.text }));
 }
+
+function setMembers(rows) {
+  wsMembers = (rows || []).map((r) => ({ person: r.person, name: r.name, email: r.email }));
+  presenceDocs = {};
+  (rows || []).forEach((r) => { presenceDocs[r.person] = { lastEnter: Date.parse(r.last_enter), lastSeen: Date.parse(r.last_seen) }; });
+}
+
+function onMemberChange() { loadPeopleData().then(refreshPeopleView, () => {}); }
 
 function onPresenceChange(payload) {
   const row = payload.new;
@@ -615,7 +644,8 @@ function logChanges(ops, before, after) {
 }
 
 function renderPeople() {
-  const cards = ['ele', 'ela'].map((person) => {
+  const shown = solo ? wsMembers.map((m) => m.person) : ['ele', 'ela'];
+  const cards = shown.map((person) => {
     const online = isOnline(person);
     const doc = presenceDocs[person] || {};
     const status = online ? (person === 'ela' ? 'Conectada' : 'Conectado') : 'Offline';
@@ -626,7 +656,8 @@ function renderPeople() {
     return `<section class="panel people-card"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div class="people-name"><p class="person-name">${personLabel(person)}${person === activePerson ? ' (você)' : ''}</p><p class="person-desc">${escapeHtml(when)}</p></div><span class="sync-badge" data-person-badge data-state="${online ? 'online' : 'offline-person'}">${status}</span></div>
       <div class="modal-actions people-actions"><button class="secondary-button" data-people-log="${person}" aria-expanded="${openLogFor === person}">${openLogFor === person ? 'Ocultar registro' : 'Ver registro'}</button><button class="secondary-button" data-people-share="${person}">${icons.upload} Compartilhar</button>${own}</div>${logHtml}</section>`;
   }).join('');
-  return `<section class="view"><div class="month-row"><div><p class="eyebrow">quem usa o orçamento</p><h1>Pessoas</h1></div></div>${cards}</section>`;
+  const add = solo && wsMembers.length < 2 && activePerson === 'ele' ? `<button class="form-submit" type="button" data-add-person>Adicionar pessoa</button>` : '';
+  return `<section class="view"><div class="month-row"><div><h1>Pessoas</h1></div></div>${cards}${add}</section>`;
 }
 
 let selectedCardId = null;
@@ -1017,6 +1048,62 @@ function openShareModal(person) {
   nativeButton.addEventListener('click', () => { navigator.share({ title: 'Casal Finanças', text: 'Casal Finanças: abra o link e entre com seu e-mail e senha.', url: siteLink() }).catch(() => {}); });
 }
 
+function openAddPersonModal() {
+  let mode = 'register';
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  const draw = () => {
+    backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="add-title">Adicionar pessoa</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-actions"><button class="${mode === 'register' ? 'form-submit' : 'secondary-button'}" type="button" data-add-mode="register">Cadastrar</button><button class="${mode === 'login' ? 'form-submit' : 'secondary-button'}" type="button" data-add-mode="login">Entrar</button></div>
+    <form id="add-form">
+      <div class="field"><label for="add-name">Nome</label><input id="add-name" type="text" maxlength="60" autocomplete="off" required /></div>
+      <div class="field"><label for="add-email">E-mail</label><input id="add-email" type="email" autocomplete="off" required /></div>
+      <div class="field"><label for="add-pass">Senha</label><input id="add-pass" type="password" minlength="8" autocomplete="new-password" required /></div>
+      ${mode === 'register' ? '<div class="field"><label for="add-pass2">Repita a senha</label><input id="add-pass2" type="password" minlength="8" autocomplete="new-password" required /></div>' : ''}
+      <p class="form-error" id="add-error" role="alert"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit" id="add-submit">${mode === 'register' ? 'Cadastrar e adicionar' : 'Entrar e adicionar'}</button></div>
+    </form></section>`;
+    backdrop.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', () => backdrop.remove()));
+    backdrop.querySelectorAll('[data-add-mode]').forEach((b) => b.addEventListener('click', () => { mode = b.dataset.addMode; draw(); }));
+    backdrop.querySelector('#add-form').addEventListener('submit', submit);
+  };
+  const submit = async (event) => {
+    event.preventDefault();
+    const q = (id) => backdrop.querySelector(id);
+    const error = q('#add-error'); const btn = q('#add-submit');
+    const name = q('#add-name').value.trim(); const email = q('#add-email').value.trim(); const pass = q('#add-pass').value;
+    if (!name || !email) { error.textContent = 'Preencha nome e e-mail.'; return; }
+    if (pass.length < 8) { error.textContent = 'A senha precisa ter pelo menos 8 caracteres.'; return; }
+    if (mode === 'register' && pass !== q('#add-pass2').value) { error.textContent = 'As duas senhas não são iguais.'; return; }
+    error.textContent = ''; btn.disabled = true;
+    let sb2 = null;
+    try {
+      const inv = await sb.rpc('create_invite');
+      if (inv.error || !inv.data) throw inv.error || new Error('convite');
+      sb2 = window.supabase.createClient(window.CASAL_CONFIG.url, window.CASAL_CONFIG.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'casal-parceiro' } });
+      let res = mode === 'register' ? await sb2.auth.signUp({ email, password: pass }) : await sb2.auth.signInWithPassword({ email, password: pass });
+      if (res.error) { error.textContent = mode === 'register' ? 'Não foi possível cadastrar. Verifique os dados ou use "Entrar" se a conta já existe.' : 'E-mail ou senha incorretos.'; btn.disabled = false; return; }
+      if (!res.data || !res.data.session) { error.textContent = 'Conta criada. Confirme o e-mail da pessoa e depois toque em "Entrar" aqui.'; btn.disabled = false; return; }
+      const joined = await sb2.rpc('join_workspace', { p_code: inv.data, p_name: name });
+      if (joined.error) {
+        const m = String(joined.error.message || '');
+        error.textContent = m.includes('partner_has_data') ? 'Essa conta já tem um orçamento próprio com lançamentos.' : m.includes('partner_in_couple') ? 'Essa conta já pertence a outro orçamento compartilhado.' : 'Não foi possível adicionar agora. Tente de novo.';
+        btn.disabled = false; return;
+      }
+      try { await sb2.auth.signOut(); } catch { /* sessão não persistida */ }
+      await loadPeopleData();
+      logEvent(`Adicionou ${name} ao orçamento`);
+      backdrop.remove(); render(); showToast('Pessoa adicionada.');
+    } catch {
+      error.textContent = 'Não foi possível adicionar agora. Tente de novo.'; btn.disabled = false;
+    }
+  };
+  document.body.appendChild(backdrop);
+  draw();
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) backdrop.remove(); });
+}
+
 function openPasswordModal() {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
@@ -1188,7 +1275,8 @@ function newRecordId(prefix) {
 }
 
 function personLabel(person) {
-  if (soloLike()) return { ele: 'Você', ela: 'Parceiro(a)' }[person] || 'Casal';
+  if (solo) { const m = wsMembers.find((x) => x.person === person); return (m && m.name) || (person === 'ela' ? 'Parceiro(a)' : 'Você'); }
+  if (guest) return { ele: 'Você', ela: 'Parceiro(a)' }[person] || 'Casal';
   return peopleNames[person] || 'Casal';
 }
 
@@ -1306,7 +1394,7 @@ function renderOverview() {
   const maxCategory = Math.max(...categoryTotals.map((item) => item.value), 1);
 
   return `<div class="view">
-    ${renderMonthHeader(soloLike() ? 'Meu orçamento' : 'Orçamento conjunto')}
+    ${renderMonthHeader(guest || (solo && wsMembers.length < 2) ? 'Meu orçamento' : 'Orçamento conjunto')}
     <section class="hero-card">
       <div class="hero-copy">
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div></div>
@@ -1527,6 +1615,7 @@ function bindShellEvents() {
   document.querySelectorAll('[data-action]').forEach((el) => el.addEventListener('click', () => handleAction(el.dataset.action)));
   document.querySelectorAll('[data-people-log]').forEach((el) => el.addEventListener('click', () => { openLogFor = openLogFor === el.dataset.peopleLog ? null : el.dataset.peopleLog; render(); }));
   document.querySelectorAll('[data-people-share]').forEach((el) => el.addEventListener('click', () => openShareModal(el.dataset.peopleShare)));
+  document.querySelectorAll('[data-add-person]').forEach((el) => el.addEventListener('click', openAddPersonModal));
   document.querySelectorAll('[data-people-password]').forEach((el) => el.addEventListener('click', openPasswordModal));
   document.querySelectorAll('[data-people-signout]').forEach((el) => el.addEventListener('click', signOutApp));
   document.querySelectorAll('[data-payment]').forEach((el) => el.addEventListener('click', () => togglePayment(el.dataset.payment)));
@@ -1578,7 +1667,6 @@ function openSettingsModal() {
     ['password', icons.sliders, 'Trocar minha senha', 'use pelo menos 8 caracteres'],
     ['signout', icons.chevronRight, 'Sair da conta', 'volta para a escolha de perfil']
   ];
-  if (solo) { const at = items.findIndex((item) => item[0] === 'people'); if (at >= 0) items.splice(at, 1); }
   if (guest) { items.splice(0, items.length, ['log', icons.list, 'Log', 'tudo o que foi feito aqui'], ['signout', icons.chevronRight, 'Sair do modo convidado', 'volta para a tela de entrada']); }
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
