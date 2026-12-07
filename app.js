@@ -1,4 +1,4 @@
-const APP_VERSION = '0.17.3';
+const APP_VERSION = '0.18.0';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -98,7 +98,7 @@ function readPrefMonth() {
 function savePrefMonth() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ selectedMonth })); } catch { /* preferência local opcional */ } }
 
 function emptyState() {
-  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [], deposits: [], cards: [], cardExpenses: [], installments: [] };
+  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [], deposits: [], cards: [], cardExpenses: [], installments: [], bankItems: [] };
 }
 function limitNumber(value, fallback) { return value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : fallback; }
 function viewKey(col, id) { return `${col}/${id}`; }
@@ -128,6 +128,7 @@ function rebuildState() {
   next.cards = metaAll.filter((record) => record.id.startsWith('card-'));
   next.cardExpenses = metaAll.filter((record) => record.id.startsWith('cx-'));
   next.installments = metaAll.filter((record) => record.id.startsWith('inst-'));
+  next.bankItems = metaAll.filter((record) => record.id.startsWith('bank-'));
   state = next;
   lastView = snapshotView(state);
 }
@@ -136,7 +137,7 @@ function snapshotView(source) {
   const view = new Map();
   for (const col of COLLECTIONS) for (const rec of source[col]) view.set(viewKey(col, rec.id), JSON.stringify(rec));
   view.set('meta/limits', JSON.stringify({ ele: source.limits.ele, ela: source.limits.ela }));
-  for (const rec of [...(source.deposits || []), ...(source.cards || []), ...(source.cardExpenses || []), ...(source.installments || [])]) view.set(`meta/${rec.id}`, JSON.stringify(rec));
+  for (const rec of [...(source.deposits || []), ...(source.cards || []), ...(source.cardExpenses || []), ...(source.installments || []), ...(source.bankItems || [])]) view.set(`meta/${rec.id}`, JSON.stringify(rec));
   return view;
 }
 
@@ -185,7 +186,7 @@ function persist() {
   const byKey = new Map();
   for (const col of COLLECTIONS) for (const rec of state[col]) byKey.set(viewKey(col, rec.id), rec);
   byKey.set('meta/limits', { ele: state.limits.ele, ela: state.limits.ela });
-  for (const rec of [...(state.deposits || []), ...(state.cards || []), ...(state.cardExpenses || []), ...(state.installments || [])]) byKey.set(`meta/${rec.id}`, rec);
+  for (const rec of [...(state.deposits || []), ...(state.cards || []), ...(state.cardExpenses || []), ...(state.installments || []), ...(state.bankItems || [])]) byKey.set(`meta/${rec.id}`, rec);
   const ops = [];
   for (const [key, json] of wanted) if (lastView.get(key) !== json) { ops.push([key, lastView.has(key) ? 'edit' : 'add']); queueWrite(key, byKey.get(key)); }
   for (const key of lastView.keys()) if (!wanted.has(key)) { ops.push([key, 'delete']); queueWrite(key, null); }
@@ -618,6 +619,11 @@ function describeOp(key, kind, before, after) {
     }
     return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} ${base}`;
   }
+  if (key.startsWith('meta/bank-')) {
+    const rec = pick(kind === 'delete' ? before : after) || {};
+    if (kind === 'edit') return `Atualizou a conexão bancária ${String(rec.name || '').slice(0, 40)}`;
+    return `${kind === 'delete' ? 'Removeu' : 'Conectou'} a conta bancária ${String(rec.name || '').slice(0, 40)}`;
+  }
   if (key.startsWith('meta/card-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
     if (kind === 'edit') { const changes = diffRecords(pick(before) || {}, rec); return `Editou cartão ${bankLabel(rec.bank)} •••• ${rec.last4}${changes ? `: ${changes}` : ''}`; }
@@ -665,8 +671,9 @@ function renderPeople() {
     return `<section class="panel people-card"><div class="person-top"><span class="avatar" style="${avatarStyle(person)}">${personInitials(person)}</span><div class="people-name"><p class="person-name">${personLabel(person)}${person === activePerson ? ' (você)' : ''}</p><p class="person-desc">${escapeHtml(when)}</p></div><span class="sync-badge" data-person-badge data-state="${online ? 'online' : 'offline-person'}">${status}</span></div>
       <div class="modal-actions people-actions"><button class="secondary-button" data-people-log="${person}" aria-expanded="${openLogFor === person}">${openLogFor === person ? 'Ocultar registro' : 'Ver registro'}</button><button class="secondary-button" data-people-share="${person}">${icons.upload} Compartilhar</button>${own}</div>${logHtml}</section>`;
   }).join('');
+  const bank = (!solo && !guest) ? renderBankPanel() : '';
   const add = solo && wsMembers.length < 2 && activePerson === 'ele' ? `<button class="form-submit" type="button" data-add-person>Adicionar pessoa</button>` : '';
-  return `<section class="view"><div class="month-row"><div><h1>Pessoas</h1></div></div>${cards}${add}</section>`;
+  return `<section class="view"><div class="month-row"><div><h1>Pessoas</h1></div></div>${cards}${bank}${add}</section>`;
 }
 
 let selectedCardId = null;
@@ -1163,6 +1170,151 @@ function openShareModal(person) {
   const nativeButton = backdrop.querySelector('[data-native-share]');
   if (!navigator.share) nativeButton.hidden = true;
   nativeButton.addEventListener('click', () => { navigator.share({ title: 'Casal Finanças', text: 'Casal Finanças: abra o link e entre com seu e-mail e senha.', url: siteLink() }).catch(() => {}); });
+}
+
+// ---------- Contas bancárias (Open Finance via Meu Pluggy) ----------
+function renderBankPanel() {
+  const items = state.bankItems || [];
+  const rows = items.map((item) => `<div class="payment-row"><div class="payment-info"><strong>${escapeHtml(item.name || 'Banco')}</strong><span>conectado por ${escapeHtml(personLabel(item.connectedBy))}</span></div><button class="link-button" data-bank-sync="${escapeHtml(item.id)}">Atualizar</button><button class="link-button" data-bank-remove="${escapeHtml(item.id)}">remover</button></div>`).join('');
+  return `<section class="panel people-card"><div class="panel-heading"><div><h2 class="panel-title">Contas bancárias</h2></div></div>${rows ? `<div class="payment-list">${rows}</div>` : ''}<div class="modal-actions people-actions"><button class="form-submit" type="button" data-bank-connect>Conectar contas</button><button class="secondary-button" type="button" data-bank-existing>Já conectei no Pluggy</button></div></section>`;
+}
+
+async function callPluggy(body) {
+  const res = await sb.functions.invoke('pluggy', { body });
+  if (res.error) throw res.error;
+  if (res.data && res.data.error) throw new Error(res.data.error);
+  return res.data;
+}
+
+function loadPluggyScript() {
+  if (window.PluggyConnect) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = 'https://cdn.pluggy.ai/pluggy-connect/v2.7.0/pluggy-connect.js';
+    el.onload = () => resolve(); el.onerror = () => reject(new Error('script'));
+    document.head.appendChild(el);
+  });
+}
+
+async function connectBank() {
+  if (!activePerson || solo || guest) return;
+  showToast('Abrindo a conexão...');
+  try {
+    const { accessToken } = await callPluggy({ action: 'token' });
+    await loadPluggyScript();
+    const widget = new window.PluggyConnect({
+      connectToken: accessToken,
+      includeSandbox: false,
+      onSuccess: (data) => { const item = data && data.item; if (item && item.id) addBankItem(item.id, (item.connector && item.connector.name) || 'Banco'); },
+      onError: () => showToast('Não foi possível conectar agora.')
+    });
+    await widget.init();
+  } catch {
+    showToast('A conexão ainda não está configurada ou falhou. Tente de novo.');
+  }
+}
+
+function addBankItem(itemId, name) {
+  if ((state.bankItems || []).some((item) => item.itemId === itemId)) { const found = state.bankItems.find((item) => item.itemId === itemId); openBankReview(found.id); return; }
+  const item = { id: newRecordId('bank'), itemId, name: String(name || 'Banco').slice(0, 60), connectedBy: activePerson, ignored: [] };
+  state.bankItems = [...(state.bankItems || []), item];
+  persist(); render(); openBankReview(item.id);
+}
+
+function removeBankItem(id) {
+  const item = (state.bankItems || []).find((x) => x.id === id);
+  if (!item) return;
+  askConfirm(`Remover a conexão “${item.name}” do app? Os lançamentos já importados continuam.`, 'Remover', () => { state.bankItems = state.bankItems.filter((x) => x.id !== id); persist(); render(); showToast('Conexão removida.'); });
+}
+
+function openBankExistingModal() {
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="bx-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="bx-title">Item já conectado</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <form id="bx-form">
+      <div class="field"><label for="bx-name">Nome do banco</label><input id="bx-name" maxlength="60" placeholder="Ex.: Nubank" required /></div>
+      <div class="field"><label for="bx-id">ID do item (do painel da Pluggy)</label><input id="bx-id" maxlength="40" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" required /></div>
+      <p class="form-error" id="bx-error" role="alert"></p>
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Adicionar</button></div>
+    </form></section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  backdrop.querySelector('#bx-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const id = backdrop.querySelector('#bx-id').value.trim(); const name = backdrop.querySelector('#bx-name').value.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) { backdrop.querySelector('#bx-error').textContent = 'O ID do item tem 36 caracteres, como 123e4567-e89b-12d3-a456-426614174000.'; return; }
+    close(); addBankItem(id, name);
+  });
+}
+
+const BANK_CATEGORY_RULES = [
+  [/mercado|supermerc|atacad|assai|carrefour|hortifruti|padaria/i, 'mercado'],
+  [/ifood|rappi|delivery|restaur|lanchon|pizz|burger|lanche/i, 'delivery'],
+  [/uber|99 ?pop|posto|combust|ipiranga|shell|estaciona|pedagio/i, 'locomocao'],
+  [/netflix|spotify|cinema|disney|prime video|hbo|steam|bar /i, 'lazer'],
+  [/pet|racao|veterin/i, 'animal'],
+  [/vivo|claro|tim |oi |internet|telefon/i, 'internet'],
+  [/aluguel|condominio|energia|enel|cpfl|sabesp|agua|luz/i, 'moradia']
+];
+function guessBankCategory(text) { const hit = BANK_CATEGORY_RULES.find(([re]) => re.test(text)); return hit ? hit[1] : 'outros'; }
+function isCardBillPayment(t) { return /pagamento (de )?fatura|pgto fatura|fatura (do )?cart|pagamento cart|credit card payment/i.test(`${t.description || ''} ${t.category || ''}`); }
+
+async function openBankReview(bankId) {
+  const bank = (state.bankItems || []).find((x) => x.id === bankId);
+  if (!bank || !activePerson) return;
+  showToast('Buscando lançamentos do banco...');
+  let data;
+  try { data = await callPluggy({ action: 'sync', itemId: bank.itemId, days: 45 }); } catch { showToast('Não foi possível buscar agora. Tente de novo em instantes.'); return; }
+  const known = new Set([...state.transactions, ...state.incomes].map((x) => x.pluggyId).filter(Boolean));
+  const ignored = new Set(bank.ignored || []);
+  const pending = (data.transactions || []).filter((t) => t && t.id && !known.has(t.id) && !ignored.has(t.id) && /^\d{4}-\d{2}-\d{2}/.test(String(t.date)) && Number.isFinite(Number(t.amount)) && Number(t.amount) !== 0);
+  const billPayments = pending.filter(isCardBillPayment).length;
+  const list = pending.filter((t) => !isCardBillPayment(t)).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 150).map((t) => {
+    const income = t.type === 'CREDIT'; const amount = Math.round(Math.abs(Number(t.amount)) * 100) / 100; const date = String(t.date).slice(0, 10);
+    const dup = (income ? state.incomes : state.transactions).some((x) => Math.abs(Number(x.amount) - amount) < 0.005 && Math.abs(Date.parse(x.date) - Date.parse(date)) <= 86400000);
+    return { id: t.id, income, amount, date, description: String(t.description || 'Lançamento').slice(0, 120), category: guessBankCategory(t.description || ''), dup };
+  });
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  const catOptions = Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}">${escapeHtml(meta.label)}</option>`).join('');
+  backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="br-title">
+    <div class="modal-head"><div><h2 class="modal-title" id="br-title">${escapeHtml(bank.name)}</h2><p class="panel-kicker">${list.length ? `${list.length} para revisar${billPayments ? ` · ${billPayments} pagamento(s) de fatura ignorado(s)` : ''}` : 'Nada novo para revisar'}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    ${list.length ? `<div class="field"><label for="br-person">Responsável pelos gastos</label><select id="br-person"><option value="${activePerson}">${escapeHtml(personLabel(activePerson))}</option><option value="${activePerson === 'ele' ? 'ela' : 'ele'}">${escapeHtml(personLabel(activePerson === 'ele' ? 'ela' : 'ele'))}</option><option value="compartilhado">Casal</option></select></div>
+    <div class="bank-review">${list.map((row, i) => `<div class="bank-row" data-i="${i}"><label class="bank-check"><input type="checkbox" class="br-on" ${row.dup ? '' : (row.income ? '' : 'checked')} /><span><strong>${escapeHtml(row.description)}</strong><small>${formatDate(row.date)}${row.dup ? ' · parece já lançado' : ''}${row.income ? ' · entrada' : ''}</small></span></label><span class="${row.income ? 'amount-in' : 'amount-out'}">${money(row.amount)}</span>${row.income ? '' : `<select class="br-cat" aria-label="Categoria">${catOptions.replace(`value="${row.category}"`, `value="${row.category}" selected`)}</select>`}</div>`).join('')}</div>` : ''}
+    <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Fechar</button>${list.length ? '<button class="secondary-button" type="button" id="br-ignore">Ignorar não marcados</button><button class="form-submit" type="button" id="br-import">Importar marcados</button>' : ''}</div></section>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', close));
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  if (!list.length) return;
+  const rowsOf = () => [...backdrop.querySelectorAll('.bank-row')].map((el) => ({ el, row: list[Number(el.dataset.i)], on: el.querySelector('.br-on').checked }));
+  backdrop.querySelector('#br-ignore').addEventListener('click', () => {
+    const ids = rowsOf().filter((r) => !r.on).map((r) => r.row.id);
+    if (!ids.length) { showToast('Nada desmarcado.'); return; }
+    state.bankItems = state.bankItems.map((x) => (x.id === bank.id ? { ...x, ignored: [...(x.ignored || []), ...ids].slice(-1000) } : x));
+    persist(); render(); close(); showToast(`${ids.length} ignorado(s).`);
+  });
+  backdrop.querySelector('#br-import').addEventListener('click', () => {
+    const person = backdrop.querySelector('#br-person').value;
+    const chosen = rowsOf().filter((r) => r.on);
+    if (!chosen.length) { showToast('Marque pelo menos um.'); return; }
+    let spent = 0; let earned = 0;
+    for (const { el, row } of chosen) {
+      if (row.income) {
+        state.incomes.push({ id: newRecordId('income'), description: row.description, amount: row.amount, date: row.date, person, createdBy: activePerson, kind: 'extra', pluggyId: row.id });
+        earned += row.amount;
+      } else {
+        const category = el.querySelector('.br-cat').value;
+        state.transactions.push({ id: newRecordId('tx'), description: row.description, amount: row.amount, category: Object.hasOwn(categoryMeta, category) ? category : 'outros', person: category === 'pessoal' ? activePerson : person, date: row.date, type: category === 'pessoal' ? 'pessoal' : 'variavel', createdBy: activePerson, pluggyId: row.id });
+        spent += row.amount;
+      }
+    }
+    persist(); render(); close();
+    showToast(`Importado: ${chosen.length} lançamento(s)${spent ? ` · gastos ${money(spent)}` : ''}${earned ? ` · entradas ${money(earned)}` : ''}.`);
+  });
 }
 
 function openAddPersonModal() {
@@ -1860,6 +2012,10 @@ function bindShellEvents() {
   document.querySelectorAll('[data-action]').forEach((el) => el.addEventListener('click', () => handleAction(el.dataset.action)));
   document.querySelectorAll('[data-people-log]').forEach((el) => el.addEventListener('click', () => { openLogFor = openLogFor === el.dataset.peopleLog ? null : el.dataset.peopleLog; render(); }));
   document.querySelectorAll('[data-people-share]').forEach((el) => el.addEventListener('click', () => openShareModal(el.dataset.peopleShare)));
+  document.querySelectorAll('[data-bank-connect]').forEach((el) => el.addEventListener('click', connectBank));
+  document.querySelectorAll('[data-bank-existing]').forEach((el) => el.addEventListener('click', openBankExistingModal));
+  document.querySelectorAll('[data-bank-sync]').forEach((el) => el.addEventListener('click', () => openBankReview(el.dataset.bankSync)));
+  document.querySelectorAll('[data-bank-remove]').forEach((el) => el.addEventListener('click', () => removeBankItem(el.dataset.bankRemove)));
   document.querySelectorAll('[data-add-person]').forEach((el) => el.addEventListener('click', openAddPersonModal));
   document.querySelectorAll('[data-people-password]').forEach((el) => el.addEventListener('click', openPasswordModal));
   document.querySelectorAll('[data-people-signout]').forEach((el) => el.addEventListener('click', signOutApp));
