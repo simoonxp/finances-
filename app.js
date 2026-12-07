@@ -1,4 +1,4 @@
-const APP_VERSION = '0.18.1';
+const APP_VERSION = '0.18.2';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1175,13 +1175,24 @@ function openShareModal(person) {
 // ---------- Contas bancárias (Open Finance via Meu Pluggy) ----------
 function renderBankPanel() {
   const items = state.bankItems || [];
-  const rows = items.map((item) => `<div class="payment-row"><div class="payment-info"><strong>${escapeHtml(item.name || 'Banco')}</strong><span>conectado por ${escapeHtml(personLabel(item.connectedBy))}</span></div><button class="link-button" data-bank-sync="${escapeHtml(item.id)}">Atualizar</button><button class="link-button" data-bank-remove="${escapeHtml(item.id)}">remover</button></div>`).join('');
-  return `<section class="panel people-card"><div class="panel-heading"><div><h2 class="panel-title">Contas bancárias</h2></div></div>${rows ? `<div class="payment-list">${rows}</div>` : ''}<div class="modal-actions people-actions"><button class="form-submit" type="button" data-bank-connect>Conectar contas</button><button class="secondary-button" type="button" data-bank-existing>Já conectei no Pluggy</button></div></section>`;
+  const blocks = ['ele', 'ela'].map((person) => {
+    const mine = person === activePerson;
+    const own = items.filter((item) => (item.connectedBy === 'ela' ? 'ela' : 'ele') === person);
+    const rows = own.map((item) => `<div class="payment-row"><div class="payment-info"><strong>${escapeHtml(item.name || 'Banco')}</strong><span>conectado</span></div>${mine ? `<button class="link-button" data-bank-sync="${escapeHtml(item.id)}">Atualizar</button><button class="link-button" data-bank-remove="${escapeHtml(item.id)}">remover</button>` : ''}</div>`).join('');
+    const buttons = mine ? `<div class="modal-actions people-actions"><button class="form-submit" type="button" data-bank-connect>Conectar contas</button><button class="secondary-button" type="button" data-bank-existing>Já conectei no Pluggy</button></div>` : (own.length ? '' : '<p class="person-desc">nenhuma conta conectada</p>');
+    return `<div class="bank-person"><p class="panel-kicker">Contas de ${escapeHtml(personLabel(person).split(' ')[0])}${mine ? ' (você)' : ''}</p>${rows ? `<div class="payment-list">${rows}</div>` : ''}${buttons}</div>`;
+  }).join('');
+  return `<section class="panel people-card"><div class="panel-heading"><div><h2 class="panel-title">Contas bancárias</h2></div></div>${blocks}</section>`;
 }
 
 async function callPluggy(body) {
   const res = await sb.functions.invoke('pluggy', { body });
-  if (res.error) throw res.error;
+  if (res.error) {
+    let detail = '';
+    try { const ctx = res.error.context; if (ctx && typeof ctx.json === 'function') { const j = await ctx.json(); detail = j && j.error ? String(j.error) : ''; if (!detail && ctx.status === 404) detail = 'função não encontrada'; if (!detail && ctx.status) detail = `erro ${ctx.status}`; } } catch { /* sem detalhe */ }
+    const failure = new Error(detail || (res.error.name === 'FunctionsFetchError' ? 'função não encontrada ou sem conexão' : 'erro desconhecido'));
+    throw failure;
+  }
   if (res.data && res.data.error) throw new Error(res.data.error);
   return res.data;
 }
@@ -1209,8 +1220,8 @@ async function connectBank() {
       onError: () => showToast('Não foi possível conectar agora.')
     });
     await widget.init();
-  } catch {
-    showToast('A conexão ainda não está configurada ou falhou. Tente de novo.');
+  } catch (failure) {
+    showToast(`Não foi possível conectar: ${failure.message}`);
   }
 }
 
@@ -1218,7 +1229,7 @@ function addBankItem(itemId, name) {
   if ((state.bankItems || []).some((item) => item.itemId === itemId)) { const found = state.bankItems.find((item) => item.itemId === itemId); openBankReview(found.id); return; }
   const item = { id: newRecordId('bank'), itemId, name: String(name || 'Banco').slice(0, 60), connectedBy: activePerson, ignored: [] };
   state.bankItems = [...(state.bankItems || []), item];
-  persist(); render(); openBankReview(item.id);
+  persist(); render(); showToast(`${item.name} salvo em Contas de ${personLabel(activePerson).split(' ')[0]}.`); openBankReview(item.id);
 }
 
 function removeBankItem(id) {
@@ -1267,7 +1278,7 @@ async function openBankReview(bankId) {
   if (!bank || !activePerson) return;
   showToast('Buscando lançamentos do banco...');
   let data;
-  try { data = await callPluggy({ action: 'sync', itemId: bank.itemId, days: 45 }); } catch { showToast('Não foi possível buscar agora. Tente de novo em instantes.'); return; }
+  try { data = await callPluggy({ action: 'sync', itemId: bank.itemId, days: 45 }); } catch (failure) { showToast(`Conexão salva, mas não foi possível buscar: ${failure.message}`); return; }
   const known = new Set([...state.transactions, ...state.incomes].map((x) => x.pluggyId).filter(Boolean));
   const ignored = new Set(bank.ignored || []);
   const pending = (data.transactions || []).filter((t) => t && t.id && !known.has(t.id) && !ignored.has(t.id) && /^\d{4}-\d{2}-\d{2}/.test(String(t.date)) && Number.isFinite(Number(t.amount)) && Number(t.amount) !== 0);

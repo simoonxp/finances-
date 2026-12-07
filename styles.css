@@ -613,3 +613,6 @@ input, select, textarea, .field input, .field select { font-size: 16px; }
 @keyframes loader-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.92); opacity: .8; } }
 @keyframes loader-dot { 0%, 80%, 100% { opacity: .2; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .loader-ring, .loader img, .loader-dots i { animation: none; } }
+
+.bank-person { margin-top: 14px; }
+.bank-person .panel-kicker { margin-bottom: 6px; }
