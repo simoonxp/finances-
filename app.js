@@ -1,4 +1,4 @@
-const APP_VERSION = '0.20.0';
+const APP_VERSION = '0.21.0';
 const META_ID_RE = /^(dep|card|cx|inst|bank)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1766,15 +1766,167 @@ function advisorComments() {
   return out;
 }
 
+// ---------- Fin: chat (respostas calculadas no aparelho a partir dos seus dados) ----------
+let chatLog = [];
+let chatDraft = '';
+let chatBusy = false;
+const CHAT_CHIPS = ['Resumo do mês', 'Quanto posso gastar?', 'Faturas dos cartões', 'Maior gasto', 'Investimentos', 'Comparar com o mês passado', 'Gastos de cada um'];
+
+function normText(value) { return String(value || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
+function finReplies(raw) {
+  const q = normText(raw);
+  const M = selectedMonth; const mName = monthTitle(M);
+  const P = monthKeyFromIndex(monthIndex(M) - 1);
+  const cur = monthSnapshot(M); const prev = monthSnapshot(P);
+  const has = (...words) => words.some((w) => q.includes(w));
+  const isCur = M === currentMonthKey();
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const label = (k) => (categoryMeta[k] || {}).label || k;
+  const dim = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  const daysLeft = isCur ? dim - today.getDate() + 1 : 0;
+
+  if (/^(oi|ola|opa|e ai|eai|bom dia|boa tarde|boa noite|hey)\b/.test(q) && q.length < 25) return ['Oi! Posso falar do seu mês, das faturas, dos investimentos ou de uma categoria. É só perguntar.'];
+  if (has('obrigad', 'valeu', 'brigad')) return ['Por nada! Se precisar de mais alguma coisa, é só chamar.'];
+  if (has('ajuda', 'o que voce faz', 'o que voce sabe', 'comandos', 'help')) return ['Eu respondo sobre:\n• como você está no mês e quanto pode gastar\n• gastos por categoria (ex.: "quanto gastei com mercado?")\n• faturas, vencimentos e limite dos cartões\n• investimentos e reserva\n• comparação com o mês passado\n• quanto cada um gastou'];
+
+  const catKey = Object.keys(categoryMeta).find((k) => !['ajuste', 'fatura', 'outros'].includes(k) && (q.includes(normText(categoryMeta[k].label)) || q.includes(k)));
+  if (catKey) {
+    const v = cur.cats[catKey] || 0; const pv = prev.cats[catKey] || 0;
+    if (!v) return [`Nada em ${label(catKey)} em ${mName}.`];
+    const items = monthTransactions().filter((tx) => countsAsExpense(tx) && tx.category === catKey).sort((a, b) => Number(b.amount) - Number(a.amount)).slice(0, 3);
+    const out = [`${label(catKey)} em ${mName}: ${money(v)}${cur.expenses ? `, ${pct(v, cur.expenses)}% dos gastos` : ''}.`];
+    if (pv) out.push(`No mês passado foram ${money(pv)}${v > pv ? ` (${money(v - pv)} a mais)` : v < pv ? ` (${money(pv - v)} a menos)` : ''}.`);
+    if (items.length) out.push(`Os maiores: ${items.map((tx) => `${tx.description} (${money(tx.amount)})`).join(', ')}.`);
+    return out;
+  }
+
+  if (has('onde investir', 'tesouro', 'cdb', 'selic', 'em que investir', 'melhor investimento', 'rende')) {
+    const t = bucketTotals(null);
+    const monthly = cur.expenses || prev.expenses;
+    const out = ['Eu não indico produtos específicos, mas o caminho mais comum é: primeiro uma reserva de emergência (3 a 6 meses dos seus gastos) em algo com liquidez diária e baixo risco, como Tesouro Selic ou CDB de liquidez diária. Só depois pensar em objetivos de prazo maior.'];
+    if (monthly > 0) out.push(`Pelos seus gastos (${money(monthly)} por mês), 6 meses de reserva seriam ${money(monthly * 6)}. Você tem ${money(t.reserva)} em reserva${t.reserva > 0 ? `, o equivalente a ${(t.reserva / monthly).toFixed(1).replace('.', ',')} meses` : ''}.`);
+    out.push('Isso é informação geral, não consultoria financeira.');
+    return out;
+  }
+  if (has('invest', 'reserva', 'guardar', 'guardei', 'poupar', 'poupanca', 'cofrinho')) {
+    const t = bucketTotals(null);
+    const out = [cur.deposited > 0 ? `Em ${mName} você guardou ${money(cur.deposited)}${cur.income ? `, ${pct(cur.deposited, cur.income)}% da entrada` : ''}.` : `Em ${mName} ainda não foi guardado nada.`];
+    out.push(`No total: ${money(t.reserva)} em reserva e ${money(t.investimento)} investidos.`);
+    if (cur.income > 0 && pct(cur.deposited, cur.income) < 10) out.push('Uma meta comum é guardar 10% da entrada.');
+    return out;
+  }
+  if (has('fatura', 'cartao', 'cartoes', 'credito', 'vence', 'vencimento', 'limite')) {
+    const cards = state.cards || [];
+    if (!cards.length) return ['Você ainda não cadastrou nenhum cartão.'];
+    const rows = cards.map((card) => ({ card, rest: cardRemaining(card, M), paid: cardPaid(card, M), date: cardDueDate(card, M) })).sort((a, b) => dueSortKey(a.card, M) - dueSortKey(b.card, M));
+    const lines = rows.map(({ card, rest, paid, date }) => {
+      const n = date ? daysUntil(date) : null;
+      const when = !date ? 'sem vencimento definido' : n === 0 ? 'vence hoje' : n > 0 ? `vence dia ${card.dueDay} (em ${n} ${n === 1 ? 'dia' : 'dias'})` : `venceu dia ${card.dueDay}`;
+      const lim = cardLimit(card) ? ` · limite usado ${money(cardUsed(card.id))} de ${money(cardLimit(card))}` : '';
+      return `• ${bankLabel(card.bank)} •••• ${card.last4}: ${paid && rest === 0 ? 'fatura paga' : `${money(rest)}, ${when}`}${lim}`;
+    });
+    const total = toCents(rows.reduce((acc, r) => acc + r.rest, 0));
+    return [`Faturas de ${mName}:\n${lines.join('\n')}`, `Falta pagar ${money(total)} no total.`];
+  }
+  if (has('maior gasto', 'mais caro', 'maiores gastos', 'onde gastei mais', 'gastei mais')) {
+    const top = monthTransactions().filter(countsAsExpense).sort((a, b) => Number(b.amount) - Number(a.amount)).slice(0, 3);
+    const cats = Object.entries(cur.cats).sort((a, b) => b[1] - a[1])[0];
+    if (!top.length) return [`Ainda não há gastos em ${mName}.`];
+    return [`Maiores lançamentos de ${mName}: ${top.map((tx) => `${tx.description} (${money(tx.amount)})`).join(', ')}.`, cats ? `A categoria que mais pesou foi ${label(cats[0])}, com ${money(cats[1])}.` : ''].filter(Boolean);
+  }
+  if (has('comparar', 'mes passado', 'anterior', 'ultimo mes', 'mes retrasado')) {
+    if (!prev.expenses) return ['Não tenho gastos do mês passado para comparar.'];
+    const diff = pct(cur.expenses - prev.expenses, prev.expenses);
+    const jump = Object.entries(cur.cats).map(([k, v]) => [k, v - (prev.cats[k] || 0)]).sort((a, b) => b[1] - a[1])[0];
+    return [`Gastos: ${money(cur.expenses)} em ${mName} contra ${money(prev.expenses)} no mês anterior (${diff >= 0 ? '+' : ''}${diff}%).`, `Entradas: ${money(cur.income)} contra ${money(prev.income)}.`, jump && jump[1] > 0 ? `A categoria que mais subiu foi ${label(jump[0])}, ${money(jump[1])} a mais.` : ''].filter(Boolean);
+  }
+  if (has('cada um', 'quem gastou', 'felipe', 'kauanny', 'kau', 'individual', 'casal')) {
+    const sumOf = (p) => personalTransactions(p).filter((tx) => String(tx.date).startsWith(M)).reduce((a, tx) => a + Number(tx.amount), 0);
+    const a = sumOf('ele'); const b = sumOf('ela');
+    return [`Gastos individuais em ${mName}: ${personLabel('ele')} ${money(a)} e ${personLabel('ela')} ${money(b)}.`];
+  }
+  if (has('parcela', 'parcelado', 'parcelas')) {
+    const parts = [0, 1, 2].map((i) => { const key = monthKeyFromIndex(monthIndex(M) + i); const v = (state.cards || []).reduce((acc, card) => acc + cardInstallments(card.id).filter((inst) => installmentActiveIn(inst, key)).reduce((s2, inst) => s2 + instAmountIn(inst, key), 0), 0); return [key, v]; }).filter(([, v]) => v > 0);
+    return parts.length ? [`Parcelas dos cartões: ${parts.map(([key, v]) => `${monthTitle(key)} ${money(v)}`).join(' · ')}.`] : ['Não há parcelas ativas nos próximos meses.'];
+  }
+  if (has('entrou', 'entrada', 'salario', 'ganhei', 'receita', 'recebi')) return [cur.income > 0 ? `Em ${mName} entraram ${money(cur.income)}.` : `Em ${mName} ainda não entrou nada.`];
+  if (has('livre', 'sobra', 'posso gastar', 'quanto tenho', 'saldo', 'disponivel', 'sobrou')) {
+    if (cur.available < 0) return [`Em ${mName} o saldo está ${money(Math.abs(cur.available))} no vermelho.`];
+    const out = [`Livre em ${mName}: ${money(cur.available)}.`];
+    if (isCur && daysLeft > 0 && cur.available > 0) out.push(`Dá cerca de ${money(cur.available / daysLeft)} por dia até o fim do mês (${daysLeft} ${daysLeft === 1 ? 'dia' : 'dias'}).`);
+    return out;
+  }
+  if (has('gastei', 'gastos', 'gasto', 'saiu', 'despesa', 'quanto gastamos')) {
+    const top = Object.entries(cur.cats).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    return [`Gastos de ${mName}: ${money(cur.expenses)}${cur.income ? ` (${pct(cur.expenses, cur.income)}% da entrada)` : ''}.`, top.length ? `Mais pesaram: ${top.map(([k, v]) => `${label(k)} ${money(v)}`).join(', ')}.` : ''].filter(Boolean);
+  }
+  if (has('resumo', 'como estou', 'como esta', 'situacao', 'panorama', 'como vai', 'analise', 'mes')) return advisorComments().map((c) => c.text);
+  return ['Não entendi bem essa. Posso falar do seu saldo, gastos, categorias, faturas, investimentos ou comparar com o mês passado. Toque em uma sugestão ou digite "ajuda".'];
+}
+
+function chatBubble(msg) {
+  if (msg.typing) return '<div class="chat-row fin"><span class="chat-avatar">' + icons.sparkle + '</span><div class="chat-bubble typing"><i></i><i></i><i></i></div></div>';
+  if (msg.from === 'me') return `<div class="chat-row me"><div class="chat-bubble">${escapeHtml(msg.text)}</div></div>`;
+  return `<div class="chat-row fin"><span class="chat-avatar">${icons.sparkle}</span><div class="chat-bubble">${escapeHtml(msg.text).replace(/\n/g, '<br>')}</div></div>`;
+}
+
+function paintChat() {
+  const log = document.querySelector('#chat-log');
+  if (!log) return;
+  log.innerHTML = chatLog.map(chatBubble).join('');
+  const last = log.lastElementChild;
+  if (last && last.scrollIntoView) last.scrollIntoView({ block: 'end', behavior: 'smooth' });
+}
+
+function chatAsk(text) {
+  const clean = String(text || '').trim().slice(0, 200);
+  if (!clean || chatBusy) return;
+  chatBusy = true; chatDraft = '';
+  const input = document.querySelector('#chat-input'); if (input) input.value = '';
+  chatLog.push({ from: 'me', text: clean });
+  chatLog.push({ typing: true });
+  paintChat();
+  let replies;
+  try { replies = finReplies(clean); } catch { replies = ['Tive um problema para calcular isso agora. Tente de novo.']; }
+  const queue = replies.filter(Boolean);
+  const step = (i) => {
+    chatLog = chatLog.filter((m) => !m.typing);
+    if (i < queue.length) {
+      chatLog.push({ from: 'fin', text: queue[i] });
+      if (i + 1 < queue.length) chatLog.push({ typing: true });
+      paintChat();
+      if (i + 1 < queue.length) setTimeout(() => step(i + 1), 650); else chatBusy = false;
+    } else { paintChat(); chatBusy = false; }
+  };
+  setTimeout(() => step(0), 600);
+}
+
 function renderAdvisor() {
-  const comments = advisorComments();
-  return `<div class="view">
+  if (!chatLog.length) {
+    const first = guest || (solo && wsMembers.length < 2) ? '' : (personLabel(activePerson) || '').split(' ')[0];
+    chatLog = [{ from: 'fin', text: `Oi${first ? `, ${first}` : ''}! Eu sou o Fin. Pergunte sobre seus gastos, faturas ou investimentos, ou toque numa sugestão.` }];
+  }
+  return `<div class="view chat-view">
     ${renderMonthHeader('Fin')}
-    <section class="advisor">
-      <div class="advisor-head"><span class="advisor-avatar">${icons.sparkle}</span><div><strong>Fin</strong></div></div>
-      ${comments.map((c) => `<div class="bubble bubble-${c.tone}">${escapeHtml(c.text)}</div>`).join('')}
+    <section class="chat-card">
+      <div class="advisor-head"><span class="advisor-avatar">${icons.sparkle}</span><div><strong>Fin</strong><small>assistente do orçamento</small></div></div>
+      <div id="chat-log" class="chat-log">${chatLog.map(chatBubble).join('')}</div>
+      <div class="chat-chips">${CHAT_CHIPS.map((c) => `<button type="button" class="chat-chip" data-chat-ask="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>
+      <form id="chat-form" class="chat-form" autocomplete="off"><input id="chat-input" type="text" maxlength="200" placeholder="Pergunte ao Fin" value="${escapeHtml(chatDraft)}" enterkeyhint="send" /><button class="chat-send" type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
     </section>
   </div>`;
+}
+
+function bindChat() {
+  const form = document.querySelector('#chat-form');
+  if (!form) return;
+  const input = document.querySelector('#chat-input');
+  input.addEventListener('input', () => { chatDraft = input.value; });
+  form.addEventListener('submit', (event) => { event.preventDefault(); chatAsk(input.value); });
+  document.querySelectorAll('[data-chat-ask]').forEach((el) => el.addEventListener('click', () => chatAsk(el.dataset.chatAsk)));
+  const log = document.querySelector('#chat-log');
+  if (log && log.lastElementChild && chatLog.length > 1) log.lastElementChild.scrollIntoView({ block: 'end' });
 }
 
 // Data em que a fatura de um mês vence (dia limitado ao tamanho do mês); null se o cartão não tem vencimento.
@@ -2063,6 +2215,7 @@ function bindShellEvents() {
   document.querySelectorAll('[data-invoice-adjust]').forEach((el) => el.addEventListener('click', () => openInvoiceModal(el.dataset.invoiceAdjust)));
   const instForm = document.querySelector('#inst-form');
   if (instForm) instForm.addEventListener('submit', (event) => { event.preventDefault(); addInstallment(new FormData(instForm)); });
+  bindChat();
   document.querySelectorAll('[data-card-paid]').forEach((el) => el.addEventListener('click', (event) => { event.stopPropagation(); toggleCardPaid(el.dataset.cardPaid); }));
   document.querySelectorAll('[data-card-edit]').forEach((el) => el.addEventListener('click', () => openCardModal(el.dataset.cardEdit)));
   document.querySelectorAll('[data-inst-plan]').forEach((el) => el.addEventListener('click', openInstallmentPlanModal));
