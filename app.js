@@ -1,4 +1,4 @@
-const APP_VERSION = '0.18.4';
+const APP_VERSION = '0.19.0';
 const META_ID_RE = /^(dep|card|cx|inst|bank)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -626,7 +626,14 @@ function describeOp(key, kind, before, after) {
   }
   if (key.startsWith('meta/card-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
-    if (kind === 'edit') { const changes = diffRecords(pick(before) || {}, rec); return `Editou cartão ${bankLabel(rec.bank)} •••• ${rec.last4}${changes ? `: ${changes}` : ''}`; }
+    if (kind === 'edit') {
+      const old = pick(before) || {};
+      const changes = diffRecords({ ...old, paid: undefined }, { ...rec, paid: undefined });
+      const po = old.paid || {}; const pn = rec.paid || {};
+      const pays = [...new Set([...Object.keys(po), ...Object.keys(pn)])].sort().filter((m) => JSON.stringify(po[m]) !== JSON.stringify(pn[m])).map((m) => pn[m] ? `marcou a fatura de ${m.slice(5)}/${m.slice(0, 4)} como paga (${money(pn[m].amount)})` : `desmarcou o pagamento da fatura de ${m.slice(5)}/${m.slice(0, 4)}`).join('; ');
+      const all = [changes, pays].filter(Boolean).join('; ');
+      return `Editou cartão ${bankLabel(rec.bank)} •••• ${rec.last4}${all ? `: ${all}` : ''}`;
+    }
     return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} cartão ${bankLabel(rec.bank)} •••• ${rec.last4}`;
   }
   if (key.startsWith('meta/cx-')) {
@@ -1737,7 +1744,7 @@ function advisorComments() {
   const totals = bucketTotals(null);
   if (totals.reserva + totals.investimento > 0) say('info', `No total, já são ${money(totals.reserva)} em reserva e ${money(totals.investimento)} investidos.`);
 
-  const due = (state.cards || []).map((card) => ({ card, total: cardTotal(card.id, M) })).filter((item) => item.total > 0).sort((a, b) => dueSortKey(a.card, M) - dueSortKey(b.card, M));
+  const due = (state.cards || []).map((card) => ({ card, total: cardRemaining(card, M) })).filter((item) => item.total > 0).sort((a, b) => dueSortKey(a.card, M) - dueSortKey(b.card, M));
   if (due.length) {
     const sum = due.reduce((acc, item) => acc + item.total, 0);
     const first = due[0];
@@ -1776,19 +1783,49 @@ function cardDueDate(card, monthKey) {
 function daysUntil(date) { const t = new Date(today.getFullYear(), today.getMonth(), today.getDate()); return Math.round((date - t) / 86400000); }
 function dueSortKey(card, monthKey) { const d = cardDueDate(card, monthKey); if (!d) return 1e9; const n = daysUntil(d); return n >= 0 ? n : 1e6 - n; }
 
+function cardPaid(card, monthKey) { const p = card.paid && card.paid[monthKey]; return p && Number.isFinite(Number(p.amount)) ? p : null; }
+function cardRemaining(card, monthKey) { const total = cardTotal(card.id, monthKey); const p = cardPaid(card, monthKey); return p ? Math.max(0, toCents(total - Number(p.amount))) : total; }
+
+function toggleCardPaid(cardId) {
+  const card = (state.cards || []).find((item) => item.id === cardId);
+  if (!card || !activePerson) return;
+  const month = selectedMonth; const name = `${bankLabel(card.bank)} •••• ${card.last4}`;
+  const paid = cardPaid(card, month);
+  const apply = (value) => {
+    state.cards = state.cards.map((item) => {
+      if (item.id !== cardId) return item;
+      const map = { ...(item.paid || {}) };
+      if (value) map[month] = value; else delete map[month];
+      const next = { ...item, paid: map };
+      if (!Object.keys(map).length) delete next.paid;
+      return next;
+    });
+    persist(); render(); showToast(value ? 'Fatura marcada como paga.' : 'Pagamento desmarcado.');
+  };
+  if (paid) {
+    askConfirm(`Desmarcar o pagamento da fatura ${name}?`, 'Continuar', () => askConfirm('Tem certeza? A fatura volta a aparecer como a pagar.', 'Sim, desmarcar', () => apply(null)), monthTitle(month));
+    return;
+  }
+  const total = cardTotal(card.id, month);
+  if (total <= 0) { showToast('Esta fatura está zerada, não há o que marcar.'); return; }
+  askConfirm(`Marcar a fatura ${name} de ${money(total)} como paga?`, 'Continuar', () => askConfirm(`Confirma mesmo? A fatura de ${monthTitle(month)} vai zerar em Crédito a pagar.`, 'Sim, paguei', () => apply({ amount: total, at: localIsoDate(), by: activePerson })), monthTitle(month));
+}
+
 function renderCardsDue() {
-  const cards = (state.cards || []).map((card) => ({ card, total: cardTotal(card.id, selectedMonth) }));
+  const cards = (state.cards || []).map((card) => ({ card, total: cardRemaining(card, selectedMonth), paid: cardPaid(card, selectedMonth) }));
   if (!cards.length) return '';
-  cards.sort((x, y) => dueSortKey(x.card, selectedMonth) - dueSortKey(y.card, selectedMonth));
-  const sum = cards.reduce((acc, item) => acc + item.total, 0);
-  const rows = cards.map(({ card, total }) => {
+  cards.sort((x, y) => (Number(Boolean(x.paid && x.total === 0)) - Number(Boolean(y.paid && y.total === 0))) || dueSortKey(x.card, selectedMonth) - dueSortKey(y.card, selectedMonth));
+  const sum = toCents(cards.reduce((acc, item) => acc + item.total, 0));
+  const rows = cards.map(({ card, total, paid }) => {
     const bank = BANKS[card.bank] || BANKS.outro;
+    const settled = Boolean(paid) && total === 0;
     const due = Number(card.dueDay); const close = Number(card.closeDay);
     const date = cardDueDate(card, selectedMonth); const n = date ? daysUntil(date) : null;
     const when = n === null ? '' : n === 0 ? 'vence hoje' : n > 0 ? `vence em ${n} ${n === 1 ? 'dia' : 'dias'}` : 'já venceu';
-    const info = (due && close) ? [`fecha dia ${close}`, `pagar até dia ${due}`, when].filter(Boolean).join(' · ') : 'toque para definir o dia que fecha e o último dia de pagar';
+    const paidInfo = settled ? `fatura paga${paid.at ? ` em ${formatDate(String(paid.at).slice(0, 10))}` : ''}` : (paid ? `pago ${money(Number(paid.amount))} · falta o restante` : '');
+    const info = settled ? paidInfo : (due && close) ? [`fecha dia ${close}`, `pagar até dia ${due}`, when].filter(Boolean).concat(paid ? [paidInfo] : []).join(' · ') : 'toque para definir o dia que fecha e o último dia de pagar';
     const dayLabel = due ? String(due).padStart(2, '0') : '—';
-    return `<div class="payment-row"${(due && close) ? '' : ` data-card-edit="${escapeHtml(card.id)}" style="cursor:pointer"`}><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span></div><span class="payment-value amount-out">${money(total)}</span><button class="icon-button" type="button" data-card-edit="${escapeHtml(card.id)}" aria-label="Configurar cartão">${icons.gear}</button></div>`;
+    return `<div class="payment-row"${(due && close) ? '' : ` data-card-edit="${escapeHtml(card.id)}" style="cursor:pointer"`}${settled ? ' style="opacity:.75"' : ''}><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span></div><span class="payment-value ${settled ? 'amount-in' : 'amount-out'}">${money(total)}</span><button class="icon-button${settled ? ' paid' : ''}" type="button" data-card-paid="${escapeHtml(card.id)}" aria-label="${settled ? 'Desmarcar fatura paga' : 'Marcar fatura como paga'}">${icons.check}</button><button class="icon-button" type="button" data-card-edit="${escapeHtml(card.id)}" aria-label="Configurar cartão">${icons.gear}</button></div>`;
   }).join('');
   return `<section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Crédito a pagar</h2></div><button class="link-button" data-view="cards">${money(sum)}</button></div><div class="payment-list">${rows}</div></section>`;
 }
@@ -2019,6 +2056,7 @@ function bindShellEvents() {
   document.querySelectorAll('[data-invoice-adjust]').forEach((el) => el.addEventListener('click', () => openInvoiceModal(el.dataset.invoiceAdjust)));
   const instForm = document.querySelector('#inst-form');
   if (instForm) instForm.addEventListener('submit', (event) => { event.preventDefault(); addInstallment(new FormData(instForm)); });
+  document.querySelectorAll('[data-card-paid]').forEach((el) => el.addEventListener('click', (event) => { event.stopPropagation(); toggleCardPaid(el.dataset.cardPaid); }));
   document.querySelectorAll('[data-card-edit]').forEach((el) => el.addEventListener('click', () => openCardModal(el.dataset.cardEdit)));
   document.querySelectorAll('[data-inst-plan]').forEach((el) => el.addEventListener('click', openInstallmentPlanModal));
   document.querySelectorAll('[data-parcel-edit]').forEach((el) => el.addEventListener('click', () => openParcelModal(el.dataset.parcelEdit)));

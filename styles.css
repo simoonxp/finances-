@@ -616,3 +616,5 @@ input, select, textarea, .field input, .field select { font-size: 16px; }
 
 .bank-person { margin-top: 14px; }
 .bank-person .panel-kicker { margin-bottom: 6px; }
+
+.icon-button.paid { background: var(--good); color: #0d110f; border-color: var(--good); }
