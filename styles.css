@@ -618,3 +618,9 @@ input, select, textarea, .field input, .field select { font-size: 16px; }
 .bank-person .panel-kicker { margin-bottom: 6px; }
 
 .icon-button.paid { background: var(--good); color: #0d110f; border-color: var(--good); }
+
+.due-row { gap: 8px; }
+.due-row .payment-date { flex: none; }
+.due-row .icon-button { width: 38px; min-height: 38px; flex: none; border-radius: 12px; }
+.due-row .payment-info span { white-space: normal; line-height: 1.3; }
+.due-row .due-amount { display: block; margin-top: 4px; font-size: 15px; font-weight: 700; }
