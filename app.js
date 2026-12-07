@@ -1,4 +1,4 @@
-const APP_VERSION = '0.19.1';
+const APP_VERSION = '0.20.0';
 const META_ID_RE = /^(dep|card|cx|inst|bank)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -46,6 +46,7 @@ const categoryMeta = {
   lazer: { label: 'Lazer', icon: 'coffee', color: '#242424', accent: '#f2c14e' },
   pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929', accent: '#f28fb1' },
   animal: { label: 'Animal de Estimação', icon: 'paw', color: '#262626', accent: '#e8a87c' },
+  fatura: { label: 'Fatura do cartão', icon: 'wallet', color: '#262626', accent: '#8fb4eb' },
   besteirinhas: { label: 'Besteirinhas', icon: 'gift', color: '#262626', accent: '#f08fd0' },
   outros: { label: 'Outros', icon: 'tag', color: '#202020', accent: '#a3a3a3' },
   ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626', accent: '#9aa5b1' }
@@ -796,7 +797,7 @@ function renderCards() {
         <div class="field"><label for="cx-description">O que foi?</label><input id="cx-description" name="description" maxlength="120" placeholder="Ex.: mercado, assinatura" required /></div>
         <div class="form-row"><div class="field"><label for="cx-amount">Valor</label><input id="cx-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="cx-date">Data</label><input id="cx-date" name="date" type="date" value="${defaultDateForMonth()}" required /></div></div>
         <div class="field"><label for="cx-invoice">Fatura que paga (opcional)</label><input id="cx-invoice" name="invoiceMonth" type="month" /></div>
-        <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
+        <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => !['ajuste', 'fatura'].includes(key)).map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
     ${installmentPanel}
@@ -1299,7 +1300,7 @@ async function openBankReview(bankId) {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   const accountsHtml = (data.accounts || []).filter((a) => a && a.type === 'BANK').map((a) => `<div class="recon-row"><span>${escapeHtml(String(a.name || 'Conta').slice(0, 40))}</span><span class="recon-value">${Number.isFinite(Number(a.balance)) ? money(Number(a.balance)) : ''}</span></div>`).join('');
-  const catOptions = Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}">${escapeHtml(meta.label)}</option>`).join('');
+  const catOptions = Object.entries(categoryMeta).filter(([key]) => !['ajuste', 'fatura'].includes(key)).map(([key, meta]) => `<option value="${key}">${escapeHtml(meta.label)}</option>`).join('');
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="br-title">
     <div class="modal-head"><div><h2 class="modal-title" id="br-title">${escapeHtml(bank.name)}</h2><p class="panel-kicker">${list.length ? `${list.length} para revisar${billPayments ? ` · ${billPayments} pagamento(s) de fatura ignorado(s)` : ''}` : 'Nada novo para revisar'}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     ${accountsHtml}
@@ -1531,8 +1532,9 @@ function monthDeposited() {
 const NON_EXPENSE_CATEGORIES = ['transporte'];
 function isWorkTransport(tx) { return NON_EXPENSE_CATEGORIES.includes(tx.category); }
 function isAdjustmentTx(tx) { return tx.category === 'ajuste'; }
+function isBillPayment(tx) { return tx.category === 'fatura'; }
 function isAdjustmentIncome(income) { return income.kind === 'adjustment'; }
-function countsAsExpense(tx) { return !isWorkTransport(tx) && !isAdjustmentTx(tx); }
+function countsAsExpense(tx) { return !isWorkTransport(tx) && !isAdjustmentTx(tx) && !isBillPayment(tx); }
 
 const toCents = (value) => Math.round(Number(value) * 100) / 100;
 
@@ -1547,10 +1549,11 @@ function monthTotals() {
   const adjustDown = sum(txs.filter(isAdjustmentTx), (item) => item.amount);
   const expenses = sum(txs.filter(countsAsExpense), (item) => item.amount);
   const work = sum(txs.filter(isWorkTransport), (item) => item.amount);
+  const bills = sum(txs.filter(isBillPayment), (item) => item.amount);
   const deposited = toCents(monthDeposited());
   const adjustments = toCents(adjustUp - adjustDown);
-  const available = toCents(income + adjustments - expenses - work - deposited);
-  return { income, adjustUp, adjustDown, adjustments, expenses, work, deposited, available };
+  const available = toCents(income + adjustments - expenses - work - bills - deposited);
+  return { income, adjustUp, adjustDown, adjustments, expenses, work, bills, deposited, available };
 }
 
 function monthExpenses() { return monthTotals().expenses; }
@@ -1672,6 +1675,7 @@ function renderReconciliation(t) {
     ${row('Entrou (salários e receitas)', money(t.income), 'amount-in')}
     ${row('− Gastos do mês', money(t.expenses), 'amount-out', false, workNote)}
     ${row('− Transporte de trabalho', money(t.work), 'amount-out')}
+    ${t.bills > 0 ? row('− Faturas de cartão pagas', money(t.bills), 'amount-out') : ''}
     ${row('− Reserva e investimento', money(t.deposited), 'amount-info')}
     ${row('± Ajustes de saldo', signedMoney(t.adjustments), t.adjustments > 0 ? 'amount-in' : t.adjustments < 0 ? 'amount-out' : '')}
     ${row('= Livre agora', money(t.available), t.available < 0 ? 'amount-out' : 'amount-in', true)}</section>`;
@@ -1791,24 +1795,27 @@ function toggleCardPaid(cardId) {
   if (!card || !activePerson) return;
   const month = selectedMonth; const name = `${bankLabel(card.bank)} •••• ${card.last4}`;
   const paid = cardPaid(card, month);
-  const apply = (value) => {
-    state.cards = state.cards.map((item) => {
-      if (item.id !== cardId) return item;
-      const map = { ...(item.paid || {}) };
-      if (value) map[month] = value; else delete map[month];
-      const next = { ...item, paid: map };
-      if (!Object.keys(map).length) delete next.paid;
-      return next;
-    });
-    persist(); render(); showToast(value ? 'Fatura marcada como paga.' : 'Pagamento desmarcado.');
-  };
-  if (paid) {
-    askConfirm(`Desmarcar o pagamento da fatura ${name}?`, 'Continuar', () => askConfirm('Tem certeza? A fatura volta a aparecer como a pagar.', 'Sim, desmarcar', () => apply(null)), monthTitle(month));
+  const remaining = cardRemaining(card, month);
+  const finish = (message) => { persist(); render(); showToast(message); };
+  if (paid && remaining === 0) {
+    askConfirm(`Desmarcar o pagamento da fatura ${name}?`, 'Continuar', () => askConfirm('Tem certeza? O valor volta para o saldo e a fatura volta a aparecer como a pagar.', 'Sim, desmarcar', () => {
+      const ids = new Set(paid.txIds || []);
+      state.transactions = state.transactions.filter((tx) => !ids.has(tx.id));
+      state.cards = state.cards.map((item) => { if (item.id !== cardId) return item; const map = { ...(item.paid || {}) }; delete map[month]; const next = { ...item, paid: map }; if (!Object.keys(map).length) delete next.paid; return next; });
+      finish('Pagamento desmarcado e valor devolvido ao saldo.');
+    }), monthTitle(month));
     return;
   }
-  const total = cardTotal(card.id, month);
-  if (total <= 0) { showToast('Esta fatura está zerada, não há o que marcar.'); return; }
-  askConfirm(`Marcar a fatura ${name} de ${money(total)} como paga?`, 'Continuar', () => askConfirm(`Confirma mesmo? A fatura de ${monthTitle(month)} vai zerar em Crédito a pagar.`, 'Sim, paguei', () => apply({ amount: total, at: localIsoDate(), by: activePerson })), monthTitle(month));
+  if (remaining <= 0) { showToast('Esta fatura está zerada, não há o que marcar.'); return; }
+  const label = paid ? `Marcar o restante de ${money(remaining)} da fatura ${name} como pago?` : `Marcar a fatura ${name} de ${money(remaining)} como paga?`;
+  askConfirm(label, 'Continuar', () => askConfirm(`Confirma mesmo? ${money(remaining)} vão sair do saldo de ${monthTitle(localIsoDate().slice(0, 7))} (mês do pagamento) e a fatura de ${monthTitle(month)} vai zerar em Crédito a pagar.`, 'Sim, paguei', () => {
+    const owner = ['ele', 'ela', 'compartilhado'].includes(card.owner) ? card.owner : 'compartilhado';
+    const tx = { id: newRecordId('tx-fatura'), description: `Fatura ${name}`, amount: remaining, category: 'fatura', person: owner, date: localIsoDate(), type: 'variavel', createdBy: activePerson, cardId: card.id, invoiceMonth: month };
+    state.transactions.push(tx);
+    const entry = { amount: toCents((paid ? Number(paid.amount) : 0) + remaining), at: localIsoDate(), by: activePerson, txIds: [...((paid && paid.txIds) || []), tx.id] };
+    state.cards = state.cards.map((item) => (item.id === cardId ? { ...item, paid: { ...(item.paid || {}), [month]: entry } } : item));
+    finish(`Fatura paga: ${money(remaining)} saíram do saldo de ${monthTitle(tx.date.slice(0, 7))}.`);
+  }), monthTitle(month));
 }
 
 function renderCardsDue() {
@@ -1851,7 +1858,7 @@ function renderOverview() {
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
-      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">da entrada saiu</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Reserva e invest.</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
+      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">da entrada saiu</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}${totals.bills > 0 ? `<span class="transport-note">+ ${money(totals.bills)} Faturas pagas</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Reserva e invest.</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
     </section>
     ${renderCardsDue()}
     ${renderReconciliation(totals)}
@@ -1974,7 +1981,7 @@ function renderPersonal() {
 
 function transactionItem(tx) {
   const meta = categoryMeta[tx.category] || categoryMeta.outros;
-  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span>${isWorkTransport(tx) ? '<span>•</span><span>fora dos gastos, sai do saldo</span>' : isAdjustmentTx(tx) ? '<span>•</span><span>ajuste de saldo</span>' : ''}</div></div><span class="transaction-amount amount-out">${money(tx.amount)}</span><button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button></div>`;
+  return `<div class="transaction-item">${iconFor(tx.category)}<div class="transaction-main"><div class="transaction-title"><span>${escapeHtml(tx.description)}</span></div><div class="transaction-meta"><span>${meta.label}</span><span>•</span><span>${personLabel(tx.person)}</span><span>•</span><span>${formatDate(tx.date)}</span>${isBillPayment(tx) ? '<span>•</span><span>fatura paga, sai do saldo</span>' : isWorkTransport(tx) ? '<span>•</span><span>fora dos gastos, sai do saldo</span>' : isAdjustmentTx(tx) ? '<span>•</span><span>ajuste de saldo</span>' : ''}</div></div><span class="transaction-amount amount-out">${money(tx.amount)}</span>${isBillPayment(tx) ? '' : `<button class="transaction-delete" data-edit="${tx.id}" aria-label="Editar lançamento">${icons.sliders}</button><button class="transaction-delete" data-delete="${tx.id}" aria-label="Excluir lançamento">${icons.trash}</button>`}</div>`;
 }
 
 function defaultDateForMonth() {
@@ -1992,7 +1999,7 @@ function renderTransactionForm(editing) {
     <form id="transaction-form">
       <div class="field"><label for="description">O que foi?</label><input id="description" name="description" value="${editing ? escapeHtml(editing.description) : ''}" placeholder="Ex.: feira do mês" required /></div>
       <div class="form-row"><div class="field"><label for="amount">Valor</label><input id="amount" name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" value="${editing ? editing.amount : ''}" placeholder="0,00" required /></div><div class="field"><label for="date">Data</label><input id="date" name="date" type="date" value="${editing?.date || defaultDateForMonth()}" required /></div></div>
-      <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste' || category === 'ajuste').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
+      <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).filter(([key]) => (key !== 'ajuste' || category === 'ajuste') && key !== 'fatura').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="field"><label for="person">Responsável</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
       <button class="form-submit" type="submit">${editing ? 'Salvar alterações' : 'Salvar lançamento'}</button>
       ${editing ? '<button class="secondary-button" type="button" data-action="cancel-edit" style="width:100%;margin-top:8px">Cancelar edição</button>' : ''}
