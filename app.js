@@ -1,4 +1,4 @@
-const APP_VERSION = '0.17.2';
+const APP_VERSION = '0.17.3';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1616,7 +1616,7 @@ function renderCardsDue() {
     const when = n === null ? '' : n === 0 ? 'vence hoje' : n > 0 ? `vence em ${n} ${n === 1 ? 'dia' : 'dias'}` : 'já venceu';
     const info = (due && close) ? [`fecha dia ${close}`, `pagar até dia ${due}`, when].filter(Boolean).join(' · ') : 'toque para definir o dia que fecha e o último dia de pagar';
     const dayLabel = due ? String(due).padStart(2, '0') : '—';
-    return `<div class="payment-row"${(due && close) ? '' : ` data-card-edit="${escapeHtml(card.id)}" style="cursor:pointer"`}><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span></div><span class="payment-value amount-out">${money(total)}</span></div>`;
+    return `<div class="payment-row"${(due && close) ? '' : ` data-card-edit="${escapeHtml(card.id)}" style="cursor:pointer"`}><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span></div><span class="payment-value amount-out">${money(total)}</span><button class="icon-button" type="button" data-card-edit="${escapeHtml(card.id)}" aria-label="Configurar cartão">${icons.gear}</button></div>`;
   }).join('');
   return `<section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Crédito a pagar</h2></div><button class="link-button" data-view="cards">${money(sum)}</button></div><div class="payment-list">${rows}</div></section>`;
 }
