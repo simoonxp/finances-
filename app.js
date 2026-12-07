@@ -1,4 +1,4 @@
-const APP_VERSION = '0.18.0';
+const APP_VERSION = '0.18.1';
 const META_ID_RE = /^(dep|card|cx|inst)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1401,6 +1401,12 @@ function openPasswordModal() {
   backdrop.querySelector('#new-password').focus();
 }
 
+function renderLoading() {
+  document.querySelector('#app').innerHTML = `<main class="loading-screen" role="status" aria-live="polite" aria-label="Verificando conta">
+    <div class="loader"><span class="loader-ring"></span><span class="loader-ring loader-ring-2"></span><img src="logo-192.png" alt="" /></div>
+    <p class="loader-text">Verificando conta<span class="loader-dots"><i>.</i><i>.</i><i>.</i></span></p></main>`;
+}
+
 function renderGate(title, text) {
   document.querySelector('#app').innerHTML = `<main class="profile-screen"><section class="profile-panel" aria-labelledby="gate-title">
     <div class="profile-brand brand"><div class="brand-mark"><img src="logo-64.png" alt="" /></div><p class="brand-name">casal finanças</p></div>
@@ -1580,7 +1586,7 @@ function renderShell(content) {
 }
 
 function render() {
-  if (gate === 'checking') { renderGate('Verificando conta…', 'Um instante, estamos abrindo o orçamento do casal.'); return; }
+  if (gate === 'checking') { renderLoading(); return; }
   if (gate === 'login') { renderLogin(); return; }
   if (gate === 'denied') { renderGate('Acesso não autorizado', 'Esta conta não faz parte do orçamento do casal. Saia e entre com o e-mail cadastrado.'); return; }
   if (gate === 'error') { renderGate('Não foi possível abrir o orçamento', 'Verifique a internet e recarregue a página. Se continuar, avise quem administra o projeto.'); return; }
