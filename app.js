@@ -1,5 +1,5 @@
-const APP_VERSION = '0.18.2';
-const META_ID_RE = /^(dep|card|cx|inst)-/;
+const APP_VERSION = '0.18.4';
+const META_ID_RE = /^(dep|card|cx|inst|bank)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
 function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80 ? '#f2c14e' : '#5fd38d'; }
@@ -1178,8 +1178,8 @@ function renderBankPanel() {
   const blocks = ['ele', 'ela'].map((person) => {
     const mine = person === activePerson;
     const own = items.filter((item) => (item.connectedBy === 'ela' ? 'ela' : 'ele') === person);
-    const rows = own.map((item) => `<div class="payment-row"><div class="payment-info"><strong>${escapeHtml(item.name || 'Banco')}</strong><span>conectado</span></div>${mine ? `<button class="link-button" data-bank-sync="${escapeHtml(item.id)}">Atualizar</button><button class="link-button" data-bank-remove="${escapeHtml(item.id)}">remover</button>` : ''}</div>`).join('');
-    const buttons = mine ? `<div class="modal-actions people-actions"><button class="form-submit" type="button" data-bank-connect>Conectar contas</button><button class="secondary-button" type="button" data-bank-existing>Já conectei no Pluggy</button></div>` : (own.length ? '' : '<p class="person-desc">nenhuma conta conectada</p>');
+    const rows = own.map((item) => `<div class="payment-row"><div class="payment-info"><strong>${escapeHtml(item.name || 'Banco')}</strong><span>conectado</span></div><button class="link-button" data-bank-sync="${escapeHtml(item.id)}">Ver e atualizar</button>${mine ? `<button class="link-button" data-bank-remove="${escapeHtml(item.id)}">remover</button>` : ''}</div>`).join('');
+    const buttons = mine ? `<div class="modal-actions people-actions"><button class="form-submit" type="button" data-bank-connect>Conectar meu banco</button><button class="secondary-button" type="button" data-bank-existing>Já conectei no Pluggy</button></div>` : (own.length ? '' : '<p class="person-desc">nenhuma conta conectada ainda</p>');
     return `<div class="bank-person"><p class="panel-kicker">Contas de ${escapeHtml(personLabel(person).split(' ')[0])}${mine ? ' (você)' : ''}</p>${rows ? `<div class="payment-list">${rows}</div>` : ''}${buttons}</div>`;
   }).join('');
   return `<section class="panel people-card"><div class="panel-heading"><div><h2 class="panel-title">Contas bancárias</h2></div></div>${blocks}</section>`;
@@ -1288,12 +1288,15 @@ async function openBankReview(bankId) {
     const dup = (income ? state.incomes : state.transactions).some((x) => Math.abs(Number(x.amount) - amount) < 0.005 && Math.abs(Date.parse(x.date) - Date.parse(date)) <= 86400000);
     return { id: t.id, income, amount, date, description: String(t.description || 'Lançamento').slice(0, 120), category: guessBankCategory(t.description || ''), dup };
   });
+  const owner = bank.connectedBy === 'ela' ? 'ela' : 'ele';
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
+  const accountsHtml = (data.accounts || []).filter((a) => a && a.type === 'BANK').map((a) => `<div class="recon-row"><span>${escapeHtml(String(a.name || 'Conta').slice(0, 40))}</span><span class="recon-value">${Number.isFinite(Number(a.balance)) ? money(Number(a.balance)) : ''}</span></div>`).join('');
   const catOptions = Object.entries(categoryMeta).filter(([key]) => key !== 'ajuste').map(([key, meta]) => `<option value="${key}">${escapeHtml(meta.label)}</option>`).join('');
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="br-title">
     <div class="modal-head"><div><h2 class="modal-title" id="br-title">${escapeHtml(bank.name)}</h2><p class="panel-kicker">${list.length ? `${list.length} para revisar${billPayments ? ` · ${billPayments} pagamento(s) de fatura ignorado(s)` : ''}` : 'Nada novo para revisar'}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
-    ${list.length ? `<div class="field"><label for="br-person">Responsável pelos gastos</label><select id="br-person"><option value="${activePerson}">${escapeHtml(personLabel(activePerson))}</option><option value="${activePerson === 'ele' ? 'ela' : 'ele'}">${escapeHtml(personLabel(activePerson === 'ele' ? 'ela' : 'ele'))}</option><option value="compartilhado">Casal</option></select></div>
+    ${accountsHtml}
+    ${list.length ? `<div class="field"><label for="br-person">Responsável pelos gastos</label><select id="br-person"><option value="${owner}">${escapeHtml(personLabel(owner))}</option><option value="${owner === 'ele' ? 'ela' : 'ele'}">${escapeHtml(personLabel(owner === 'ele' ? 'ela' : 'ele'))}</option><option value="compartilhado">Casal</option></select></div>
     <div class="bank-review">${list.map((row, i) => `<div class="bank-row" data-i="${i}"><label class="bank-check"><input type="checkbox" class="br-on" ${row.dup ? '' : (row.income ? '' : 'checked')} /><span><strong>${escapeHtml(row.description)}</strong><small>${formatDate(row.date)}${row.dup ? ' · parece já lançado' : ''}${row.income ? ' · entrada' : ''}</small></span></label><span class="${row.income ? 'amount-in' : 'amount-out'}">${money(row.amount)}</span>${row.income ? '' : `<select class="br-cat" aria-label="Categoria">${catOptions.replace(`value="${row.category}"`, `value="${row.category}" selected`)}</select>`}</div>`).join('')}</div>` : ''}
     <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Fechar</button>${list.length ? '<button class="secondary-button" type="button" id="br-ignore">Ignorar não marcados</button><button class="form-submit" type="button" id="br-import">Importar marcados</button>' : ''}</div></section>`;
   document.body.appendChild(backdrop);
