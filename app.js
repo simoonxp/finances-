@@ -1,4 +1,4 @@
-const APP_VERSION = '0.25.0';
+const APP_VERSION = '0.25.1';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -38,6 +38,7 @@ const icons = {
   shirt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4l-5 3 2 4 3-1v10h8V10l3 1 2-4-5-3a4 4 0 0 1-8 0Z"/></svg>',
   gamepad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="5"/><path d="M8 11v4M6 13h4M16 12h.01M18 14h.01"/></svg>',
   health: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  moto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17l2.5-5H15l-2 5M15 12l2-4h-3M17 8l2 9M9.5 12.5h4v3h-4z"/></svg>',
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-5-3.5-5-1.5S10.5 8 12 8Zm0 0c1.5-3.5 5-3.5 5-1.5S13.5 8 12 8Z"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.3 5.7L19 10l-5.7 1.3L12 17l-1.3-5.7L5 10l5.7-1.3L12 3ZM19 16l.6 2.4L22 19l-2.4.6L19 22l-.6-2.4L16 19l2.4-.6L19 16Z"/></svg>'
 };
@@ -1585,14 +1586,14 @@ function personalTransactions(person = activePerson) {
   return monthTransactions().filter((tx) => tx.person === person && countsAsExpense(tx));
 }
 
-const ICON_CHOICES = ['tag', 'gift', 'heart', 'paw', 'coffee', 'cart', 'bag', 'car', 'home', 'phone', 'book', 'plane', 'music', 'shirt', 'gamepad', 'health', 'sparkle', 'wallet', 'target', 'users'];
+const ICON_CHOICES = ['tag', 'gift', 'heart', 'paw', 'coffee', 'cart', 'bag', 'car', 'moto', 'home', 'phone', 'book', 'plane', 'music', 'shirt', 'gamepad', 'health', 'sparkle', 'wallet', 'target', 'users'];
 const ICON_GUESSES = [
   [/presente|gift|aniversario|natal/, 'gift'], [/pet|racao|bicho|passarinho|cachorro|gato|veterin/, 'paw'],
   [/viagem|passagem|hotel|aviao|ferias|turismo/, 'plane'], [/livro|curso|escola|faculdade|estudo|material/, 'book'],
   [/musica|show|festival|ingresso|spotify/, 'music'], [/roupa|sapato|tenis|moda|vestuario/, 'shirt'],
   [/jogo|game|steam|playstation|xbox/, 'gamepad'], [/saude|remedio|farmacia|medic|dentista|consulta|academia|exame/, 'health'],
   [/cafe|lanche|bar|restaurante|padaria|pizza|comida/, 'coffee'], [/mercado|feira|supermerc/, 'cart'],
-  [/carro|uber|gasolina|combust|onibus|moto|estaciona/, 'car'], [/casa|aluguel|condominio|reforma|movel/, 'home'],
+  [/moto|scooter|capacete/, 'moto'], [/carro|uber|gasolina|combust|onibus|estaciona/, 'car'], [/casa|aluguel|condominio|reforma|movel/, 'home'],
   [/celular|internet|telefone|plano/, 'phone'], [/compra|shopping|loja|presentinho/, 'bag'], [/amor|namor|casal|date|encontro/, 'heart']
 ];
 function guessIcon(label) { const n = normText(label); const hit = ICON_GUESSES.find(([re]) => re.test(n)); return hit ? hit[1] : 'tag'; }
