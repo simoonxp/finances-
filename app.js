@@ -1,4 +1,4 @@
-const APP_VERSION = '0.25.1';
+const APP_VERSION = '0.25.2';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -39,22 +39,25 @@ const icons = {
   gamepad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="5"/><path d="M8 11v4M6 13h4M16 12h.01M18 14h.01"/></svg>',
   health: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
   moto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M5 17l2.5-5H15l-2 5M15 12l2-4h-3M17 8l2 9M9.5 12.5h4v3h-4z"/></svg>',
+  bus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v2.5M16 18v2.5M7.5 14.5h.01M16.5 14.5h.01"/></svg>',
+  candy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M7.7 10.2L3 7.5v9l4.7-2.7M16.3 10.2L21 7.5v9l-4.7-2.7M10 10.5l4 3"/></svg>',
+  router: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="13.5" width="18" height="6" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M7 13.5V9M17 13.5V9M9.5 6.5a3.5 3.5 0 0 1 5 0M11 8.3a1.4 1.4 0 0 1 2 0"/></svg>',
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-5-3.5-5-1.5S10.5 8 12 8Zm0 0c1.5-3.5 5-3.5 5-1.5S13.5 8 12 8Z"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.3 5.7L19 10l-5.7 1.3L12 17l-1.3-5.7L5 10l5.7-1.3L12 3ZM19 16l.6 2.4L22 19l-2.4.6L19 22l-.6-2.4L16 19l2.4-.6L19 16Z"/></svg>'
 };
 
 const categoryMeta = {
   moradia: { label: 'Moradia', icon: 'home', color: '#262626', accent: '#7aa2f7' },
-  internet: { label: 'Internet Celular', icon: 'phone', color: '#232323', accent: '#34d3b0' },
+  internet: { label: 'Internet Celular', icon: 'router', color: '#232323', accent: '#34d3b0' },
   mercado: { label: 'Mercado', icon: 'cart', color: '#202020', accent: '#7bd88f' },
   delivery: { label: 'Delivery', icon: 'bag', color: '#222222', accent: '#f5a76b' },
-  transporte: { label: 'Transporte (trabalho)', icon: 'car', color: '#2d2d2d', accent: '#b8a1f5' },
+  transporte: { label: 'Transporte (trabalho)', icon: 'bus', color: '#2d2d2d', accent: '#b8a1f5' },
   locomocao: { label: 'Locomoção', icon: 'car', color: '#2a2a2a', accent: '#5cc8d7' },
   lazer: { label: 'Lazer', icon: 'coffee', color: '#242424', accent: '#f2c14e' },
   pessoal: { label: 'Pessoal', icon: 'heart', color: '#292929', accent: '#f28fb1' },
   animal: { label: 'Animal de Estimação', icon: 'paw', color: '#262626', accent: '#e8a87c' },
   fatura: { label: 'Fatura do cartão', icon: 'wallet', color: '#262626', accent: '#8fb4eb' },
-  besteirinhas: { label: 'Besteirinhas', icon: 'gift', color: '#262626', accent: '#f08fd0' },
+  besteirinhas: { label: 'Besteirinhas', icon: 'candy', color: '#262626', accent: '#f08fd0' },
   outros: { label: 'Outros', icon: 'tag', color: '#202020', accent: '#a3a3a3' },
   ajuste: { label: 'Ajuste', icon: 'sliders', color: '#262626', accent: '#9aa5b1' }
 };
@@ -1586,15 +1589,15 @@ function personalTransactions(person = activePerson) {
   return monthTransactions().filter((tx) => tx.person === person && countsAsExpense(tx));
 }
 
-const ICON_CHOICES = ['tag', 'gift', 'heart', 'paw', 'coffee', 'cart', 'bag', 'car', 'moto', 'home', 'phone', 'book', 'plane', 'music', 'shirt', 'gamepad', 'health', 'sparkle', 'wallet', 'target', 'users'];
+const ICON_CHOICES = ['tag', 'gift', 'heart', 'paw', 'coffee', 'cart', 'bag', 'car', 'moto', 'bus', 'home', 'phone', 'router', 'candy', 'book', 'plane', 'music', 'shirt', 'gamepad', 'health', 'sparkle', 'wallet', 'target', 'users'];
 const ICON_GUESSES = [
-  [/presente|gift|aniversario|natal/, 'gift'], [/pet|racao|bicho|passarinho|cachorro|gato|veterin/, 'paw'],
+  [/presente|gift|aniversario|natal/, 'gift'], [/doce|guloseima|bala|chocolate|sorvete|besteira/, 'candy'], [/pet|racao|bicho|passarinho|cachorro|gato|veterin/, 'paw'],
   [/viagem|passagem|hotel|aviao|ferias|turismo/, 'plane'], [/livro|curso|escola|faculdade|estudo|material/, 'book'],
   [/musica|show|festival|ingresso|spotify/, 'music'], [/roupa|sapato|tenis|moda|vestuario/, 'shirt'],
   [/jogo|game|steam|playstation|xbox/, 'gamepad'], [/saude|remedio|farmacia|medic|dentista|consulta|academia|exame/, 'health'],
   [/cafe|lanche|bar|restaurante|padaria|pizza|comida/, 'coffee'], [/mercado|feira|supermerc/, 'cart'],
-  [/moto|scooter|capacete/, 'moto'], [/carro|uber|gasolina|combust|onibus|estaciona/, 'car'], [/casa|aluguel|condominio|reforma|movel/, 'home'],
-  [/celular|internet|telefone|plano/, 'phone'], [/compra|shopping|loja|presentinho/, 'bag'], [/amor|namor|casal|date|encontro/, 'heart']
+  [/moto|scooter|capacete/, 'moto'], [/onibus|busao|metro|trem|passe/, 'bus'], [/carro|uber|gasolina|combust|estaciona/, 'car'], [/casa|aluguel|condominio|reforma|movel/, 'home'],
+  [/internet|wifi|roteador|fibra|modem/, 'router'], [/celular|telefone|plano/, 'phone'], [/compra|shopping|loja|presentinho/, 'bag'], [/amor|namor|casal|date|encontro/, 'heart']
 ];
 function guessIcon(label) { const n = normText(label); const hit = ICON_GUESSES.find(([re]) => re.test(n)); return hit ? hit[1] : 'tag'; }
 function iconPickerHtml(selected = '') {
