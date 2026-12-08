@@ -1,4 +1,4 @@
-const APP_VERSION = '0.23.1';
+const APP_VERSION = '0.24.0';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -61,6 +61,8 @@ let transactionDraftType = 'variavel';
 let activeView = 'overview';
 let selectedMonth = readPrefMonth() || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
 let activeFilter = 'todos';
+const TX_SORTS = [['recentes', 'Mais recentes'], ['antigos', 'Mais antigos'], ['maior', 'Maior valor'], ['menor', 'Menor valor'], ['categoria', 'Categoria (A-Z)'], ['descricao', 'Nome (A-Z)'], ['pessoa', 'Responsável']];
+let txSort = (() => { try { const v = localStorage.getItem('casal-financas-sort'); return TX_SORTS.some((item) => item[0] === v) ? v : 'recentes'; } catch { return 'recentes'; } })();
 let editingTransactionId = null;
 
 const PREF_KEY = 'casal-financas-prefs';
@@ -2153,11 +2155,28 @@ function goalCard(goal) {
   return `<div class="goal-card"><div class="goal-head"><div><p class="goal-name">${escapeHtml(goal.name)}</p><p class="goal-caption">${escapeHtml(goal.caption)}</p></div><span class="goal-percent">${percent}%</span></div><div class="progress-track"><div class="progress-fill" style="width:${percent}%;background:#5fd38d"></div></div><div class="goal-footer"><span>${money(goal.saved)} guardados</span><span>${money(goal.target)} alvo</span></div></div>`;
 }
 
+function sortTransactions(list, mode) {
+  const byRecent = (a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id));
+  const text = (v) => normText(v);
+  const label = (tx) => text((categoryMeta[tx.category] || categoryMeta.outros).label);
+  const compare = {
+    recentes: byRecent,
+    antigos: (a, b) => -byRecent(a, b),
+    maior: (a, b) => Number(b.amount) - Number(a.amount) || byRecent(a, b),
+    menor: (a, b) => Number(a.amount) - Number(b.amount) || byRecent(a, b),
+    categoria: (a, b) => label(a).localeCompare(label(b)) || byRecent(a, b),
+    descricao: (a, b) => text(a.description).localeCompare(text(b.description)) || byRecent(a, b),
+    pessoa: (a, b) => text(personLabel(a.person)).localeCompare(text(personLabel(b.person))) || byRecent(a, b)
+  }[mode] || byRecent;
+  return list.slice().sort(compare);
+}
+
 function renderTransactions() {
   const txs = monthTransactions().filter((tx) => activeFilter === 'todos' || (activeFilter === 'pessoal' ? isPersonalTransaction(tx) : tx.type === activeFilter || tx.person === activeFilter));
   return `<div class="view">${renderMonthHeader('Lançamentos')}
     <div class="transaction-toolbar"><div class="filter-row">${[['todos','Tudo'],['fixo','Fixos'],['variavel','Variáveis'],['pessoal','Pessoais']].map(([key,label]) => `<button class="filter-chip ${activeFilter === key ? 'active' : ''}" data-filter="${key}">${label}</button>`).join('')}</div><button class="primary-button" data-action="add-transaction">${icons.plus}<span>Novo</span></button></div>
-    <section class="transaction-list">${txs.length ? txs.sort((a,b) => b.date.localeCompare(a.date)).map(transactionItem).join('') : emptyState('Nenhum lançamento encontrado com esse filtro.')}</section>
+    <div class="sort-row"><label for="tx-sort">Ordenar por</label><select id="tx-sort">${TX_SORTS.map(([key, name]) => `<option value="${key}" ${txSort === key ? 'selected' : ''}>${name}</option>`).join('')}</select></div>
+    <section class="transaction-list">${txs.length ? sortTransactions(txs, txSort).map(transactionItem).join('') : emptyState('Nenhum lançamento encontrado com esse filtro.')}</section>
   </div>`;
 }
 
@@ -2272,6 +2291,8 @@ function bindShellEvents() {
   document.querySelectorAll('[data-cardexp-move]').forEach((el) => el.addEventListener('click', () => openMoveInvoiceModal(el.dataset.cardexpMove)));
   document.querySelectorAll('[data-cardexp-delete]').forEach((el) => el.addEventListener('click', () => deleteCardExpense(el.dataset.cardexpDelete)));
   document.querySelectorAll('[data-log-filter]').forEach((el) => el.addEventListener('click', () => { logFilter = el.dataset.logFilter; render(); }));
+  const sortSelect = document.querySelector('#tx-sort');
+  if (sortSelect) sortSelect.addEventListener('change', () => { txSort = sortSelect.value; try { localStorage.setItem('casal-financas-sort', txSort); } catch { /* sem armazenamento */ } render(); });
   document.querySelectorAll('[data-filter]').forEach((el) => el.addEventListener('click', () => { activeFilter = el.dataset.filter; render(); }));
   document.querySelectorAll('[data-action]').forEach((el) => el.addEventListener('click', () => handleAction(el.dataset.action)));
   document.querySelectorAll('[data-people-log]').forEach((el) => el.addEventListener('click', () => { openLogFor = openLogFor === el.dataset.peopleLog ? null : el.dataset.peopleLog; render(); }));
