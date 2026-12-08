@@ -1,4 +1,4 @@
-const APP_VERSION = '0.24.0';
+const APP_VERSION = '0.25.0';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -32,6 +32,12 @@ const icons = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.4 3.4 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg>',
+  plane: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l18-8-6 15-3-6-9-1Z"/><path d="M12 14l9-9"/></svg>',
+  music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+  shirt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4l-5 3 2 4 3-1v10h8V10l3 1 2-4-5-3a4 4 0 0 1-8 0Z"/></svg>',
+  gamepad: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="10" rx="5"/><path d="M8 11v4M6 13h4M16 12h.01M18 14h.01"/></svg>',
+  health: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-5-3.5-5-1.5S10.5 8 12 8Zm0 0c1.5-3.5 5-3.5 5-1.5S13.5 8 12 8Z"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.3 5.7L19 10l-5.7 1.3L12 17l-1.3-5.7L5 10l5.7-1.3L12 3ZM19 16l.6 2.4L22 19l-2.4.6L19 22l-.6-2.4L16 19l2.4-.6L19 16Z"/></svg>'
 };
@@ -626,7 +632,7 @@ function describeOp(key, kind, before, after) {
   }
   if (key.startsWith('meta/cat-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
-    return `${kind === 'delete' ? 'Removeu' : 'Criou'} a categoria ${String(rec.label || '').slice(0, 30)}`;
+    return `${kind === 'delete' ? 'Removeu' : kind === 'edit' ? 'Mudou o ícone da' : 'Criou a'} categoria ${String(rec.label || '').slice(0, 30)}`;
   }
   if (key.startsWith('meta/bank-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
@@ -805,8 +811,8 @@ function renderCards() {
         <div class="field"><label for="cx-description">O que foi?</label><input id="cx-description" name="description" maxlength="120" placeholder="Ex.: mercado, assinatura" required /></div>
         <div class="form-row"><div class="field"><label for="cx-amount">Valor</label><input id="cx-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="cx-date">Data</label><input id="cx-date" name="date" type="date" value="${defaultDateForMonth()}" required /></div></div>
         <div class="field"><label for="cx-invoice">Fatura que paga (opcional)</label><input id="cx-invoice" name="invoiceMonth" type="month" /></div>
-        <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => !['ajuste', 'fatura'].includes(key)).map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
-        <div class="field" data-newcat><label for="cx-new-category">Nome da nova categoria (opcional)</label><input id="cx-new-category" name="newCategory" maxlength="30" placeholder="Ex.: Presentes" autocomplete="off" /></div>
+        <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${categoryChoices().map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
+        <div class="field" data-newcat><label for="cx-new-category">Nome da nova categoria (opcional)</label><input id="cx-new-category" name="newCategory" maxlength="30" placeholder="Ex.: Presentes" autocomplete="off" /><input type="hidden" name="newCategoryIcon" value="" />${iconPickerHtml()}</div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
     ${installmentPanel}
@@ -888,7 +894,7 @@ function addCardExpense(formData) {
   if (manual) record.invoiceMonth = manual;
   const targetMonth = invoiceMonthOf(record);
   if (targetMonth >= currentMonthKey()) { const problem = limitProblem(card, amount); if (problem) { showToast(problem); return; } }
-  record.category = resolveCategory(category, formData.get('newCategory'));
+  record.category = resolveCategory(category, formData.get('newCategory'), formData.get('newCategoryIcon'));
   state.cardExpenses = [...(state.cardExpenses || []), record];
   selectedMonth = targetMonth; selectedCardId = card.id;
   persist(); render(); showToast(`${money(amount)} na fatura ${bankLabel(card.bank)} •••• ${card.last4} de ${monthTitle(selectedMonth)}: ${money(cardTotal(card.id, selectedMonth))}.`);
@@ -1310,7 +1316,7 @@ async function openBankReview(bankId) {
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   const accountsHtml = (data.accounts || []).filter((a) => a && a.type === 'BANK').map((a) => `<div class="recon-row"><span>${escapeHtml(String(a.name || 'Conta').slice(0, 40))}</span><span class="recon-value">${Number.isFinite(Number(a.balance)) ? money(Number(a.balance)) : ''}</span></div>`).join('');
-  const catOptions = Object.entries(categoryMeta).filter(([key]) => !['ajuste', 'fatura'].includes(key)).map(([key, meta]) => `<option value="${key}">${escapeHtml(meta.label)}</option>`).join('');
+  const catOptions = categoryChoices().map(([key, meta]) => `<option value="${key}">${escapeHtml(meta.label)}</option>`).join('');
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="br-title">
     <div class="modal-head"><div><h2 class="modal-title" id="br-title">${escapeHtml(bank.name)}</h2><p class="panel-kicker">${list.length ? `${list.length} para revisar${billPayments ? ` · ${billPayments} pagamento(s) de fatura ignorado(s)` : ''}` : 'Nada novo para revisar'}</p></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     ${accountsHtml}
@@ -1579,6 +1585,20 @@ function personalTransactions(person = activePerson) {
   return monthTransactions().filter((tx) => tx.person === person && countsAsExpense(tx));
 }
 
+const ICON_CHOICES = ['tag', 'gift', 'heart', 'paw', 'coffee', 'cart', 'bag', 'car', 'home', 'phone', 'book', 'plane', 'music', 'shirt', 'gamepad', 'health', 'sparkle', 'wallet', 'target', 'users'];
+const ICON_GUESSES = [
+  [/presente|gift|aniversario|natal/, 'gift'], [/pet|racao|bicho|passarinho|cachorro|gato|veterin/, 'paw'],
+  [/viagem|passagem|hotel|aviao|ferias|turismo/, 'plane'], [/livro|curso|escola|faculdade|estudo|material/, 'book'],
+  [/musica|show|festival|ingresso|spotify/, 'music'], [/roupa|sapato|tenis|moda|vestuario/, 'shirt'],
+  [/jogo|game|steam|playstation|xbox/, 'gamepad'], [/saude|remedio|farmacia|medic|dentista|consulta|academia|exame/, 'health'],
+  [/cafe|lanche|bar|restaurante|padaria|pizza|comida/, 'coffee'], [/mercado|feira|supermerc/, 'cart'],
+  [/carro|uber|gasolina|combust|onibus|moto|estaciona/, 'car'], [/casa|aluguel|condominio|reforma|movel/, 'home'],
+  [/celular|internet|telefone|plano/, 'phone'], [/compra|shopping|loja|presentinho/, 'bag'], [/amor|namor|casal|date|encontro/, 'heart']
+];
+function guessIcon(label) { const n = normText(label); const hit = ICON_GUESSES.find(([re]) => re.test(n)); return hit ? hit[1] : 'tag'; }
+function iconPickerHtml(selected = '') {
+  return `<div class="icon-picker" data-iconpicker>${ICON_CHOICES.map((key) => `<button type="button" class="icon-choice${selected === key ? ' active' : ''}" data-icon="${key}" aria-label="Ícone ${key}">${icons[key]}</button>`).join('')}</div>`;
+}
 const CUSTOM_ACCENTS = ['#f08fd0', '#8fb4eb', '#7bd88f', '#f2c14e', '#5cc8d7', '#b8a1f5', '#e8a87c', '#34d3b0'];
 let customCategoryKeys = new Set();
 // Categorias criadas pelo casal entram em categoryMeta, então aparecem em todas as listas, gráficos e filtros.
@@ -1588,13 +1608,13 @@ function syncCustomCategories() {
   for (const rec of (state.customCategories || [])) {
     if (!rec || typeof rec.id !== 'string' || !rec.label || Object.hasOwn(categoryMeta, rec.id)) continue;
     let hash = 0; for (const ch of rec.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-    categoryMeta[rec.id] = { label: String(rec.label).slice(0, 30), icon: 'tag', color: '#222222', accent: CUSTOM_ACCENTS[hash % CUSTOM_ACCENTS.length], custom: true };
+    categoryMeta[rec.id] = { label: String(rec.label).slice(0, 30), icon: (rec.icon && Object.hasOwn(icons, rec.icon)) ? rec.icon : guessIcon(rec.label), color: '#222222', accent: CUSTOM_ACCENTS[hash % CUSTOM_ACCENTS.length], custom: true };
     customCategoryKeys.add(rec.id);
   }
 }
 
 // Se a categoria escolhida é "Outros" e o nome novo foi preenchido, cria a categoria (ou reaproveita uma com o mesmo nome).
-function resolveCategory(category, rawName) {
+function resolveCategory(category, rawName, rawIcon = '') {
   if (category !== 'outros') return category;
   const label = String(rawName || '').replace(/\s+/g, ' ').trim().slice(0, 30);
   if (!label) return 'outros';
@@ -1602,10 +1622,21 @@ function resolveCategory(category, rawName) {
   const existing = Object.keys(categoryMeta).find((key) => !['ajuste', 'fatura'].includes(key) && normText(categoryMeta[key].label) === wanted);
   if (existing) return existing;
   const rec = { id: newRecordId('cat'), label, createdBy: activePerson };
+  if (ICON_CHOICES.includes(rawIcon)) rec.icon = rawIcon;
   state.customCategories = [...(state.customCategories || []), rec];
   syncCustomCategories();
   return rec.id;
 }
+
+document.addEventListener('click', (event) => {
+  const btn = event.target && event.target.closest && event.target.closest('.icon-choice');
+  if (!btn || !btn.closest('[data-newcat]')) return;
+  const box = btn.closest('[data-newcat]'); const hidden = box.querySelector('input[name="newCategoryIcon"]');
+  const was = btn.classList.contains('active');
+  box.querySelectorAll('.icon-choice').forEach((b) => b.classList.remove('active'));
+  if (!was) btn.classList.add('active');
+  if (hidden) hidden.value = was ? '' : btn.dataset.icon;
+});
 
 document.addEventListener('change', (event) => {
   const el = event.target;
@@ -1613,6 +1644,12 @@ document.addEventListener('change', (event) => {
   const box = el.closest('form') && el.closest('form').querySelector('[data-newcat]');
   if (box) { box.hidden = el.value !== 'outros'; if (box.hidden) { const input = box.querySelector('input'); if (input) input.value = ''; } }
 });
+
+// Categorias para os seletores: "Outros" sempre por último, depois das criadas pelo casal.
+function categoryChoices(exclude = ['ajuste', 'fatura'], keep = []) {
+  const entries = Object.entries(categoryMeta).filter(([key]) => !exclude.includes(key) || keep.includes(key));
+  return [...entries.filter(([key]) => key !== 'outros'), ...entries.filter(([key]) => key === 'outros')];
+}
 
 function newRecordId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -2215,8 +2252,8 @@ function renderTransactionForm(editing) {
     <form id="transaction-form">
       <div class="field"><label for="description">O que foi?</label><input id="description" name="description" value="${editing ? escapeHtml(editing.description) : ''}" placeholder="Ex.: feira do mês" required /></div>
       <div class="form-row"><div class="field"><label for="amount">Valor</label><input id="amount" name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" value="${editing ? editing.amount : ''}" placeholder="0,00" required /></div><div class="field"><label for="date">Data</label><input id="date" name="date" type="date" value="${editing?.date || defaultDateForMonth()}" required /></div></div>
-      <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).filter(([key]) => (key !== 'ajuste' || category === 'ajuste') && key !== 'fatura').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
-      <div class="field" data-newcat${category === 'outros' ? '' : ' hidden'}><label for="new-category">Nome da nova categoria (opcional)</label><input id="new-category" name="newCategory" maxlength="30" placeholder="Ex.: Presentes" autocomplete="off" /></div>
+      <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${categoryChoices(['fatura'], category === 'ajuste' ? ['ajuste'] : []).filter(([key]) => key !== 'ajuste' || category === 'ajuste').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
+      <div class="field" data-newcat${category === 'outros' ? '' : ' hidden'}><label for="new-category">Nome da nova categoria (opcional)</label><input id="new-category" name="newCategory" maxlength="30" placeholder="Ex.: Presentes" autocomplete="off" /><input type="hidden" name="newCategoryIcon" value="" />${iconPickerHtml()}</div>
       <div class="field"><label for="person">Responsável</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
       <button class="form-submit" type="submit">${editing ? 'Salvar alterações' : 'Salvar lançamento'}</button>
       ${editing ? '<button class="secondary-button" type="button" data-action="cancel-edit" style="width:100%;margin-top:8px">Cancelar edição</button>' : ''}
@@ -2344,16 +2381,46 @@ async function updateApp() {
   }
 }
 
+function openCategoriesModal() {
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  const close = () => backdrop.remove();
+  const draw = () => {
+    const list = state.customCategories || [];
+    backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="cats-title">
+      <div class="modal-head"><div><h2 class="modal-title" id="cats-title">Categorias criadas</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+      ${list.length ? list.map((rec) => `<div class="cat-edit" data-cat="${escapeHtml(rec.id)}"><div class="cat-edit-head">${iconFor(rec.id)}<strong>${escapeHtml(rec.label)}</strong><button class="link-button" type="button" data-cat-delete="${escapeHtml(rec.id)}">remover</button></div>${iconPickerHtml((categoryMeta[rec.id] || {}).icon)}</div>`).join('') : '<p class="helper-note">Nenhuma categoria criada ainda. Escolha Outros ao lançar um gasto e escreva um nome.</p>'}
+    </section>`;
+    backdrop.querySelectorAll('[data-close-modal]').forEach((b) => b.addEventListener('click', close));
+    backdrop.querySelectorAll('.cat-edit .icon-choice').forEach((b) => b.addEventListener('click', () => {
+      const id = b.closest('.cat-edit').dataset.cat;
+      state.customCategories = state.customCategories.map((rec) => (rec.id === id ? { ...rec, icon: b.dataset.icon } : rec));
+      syncCustomCategories(); persist(); render(); draw();
+    }));
+    backdrop.querySelectorAll('[data-cat-delete]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.catDelete;
+      const used = [...state.transactions, ...(state.cardExpenses || [])].filter((item) => item.category === id).length;
+      if (used) { showToast(`Há ${used} lançamento(s) nessa categoria. Mude-os antes de remover.`); return; }
+      const rec = state.customCategories.find((item) => item.id === id);
+      askConfirm(`Remover a categoria “${rec ? rec.label : ''}”?`, 'Remover', () => { state.customCategories = state.customCategories.filter((item) => item.id !== id); syncCustomCategories(); persist(); render(); draw(); });
+    }));
+  };
+  document.body.appendChild(backdrop);
+  backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  draw();
+}
+
 function openSettingsModal() {
   const items = [
     ['log', icons.list, 'Log', 'tudo o que cada um fez no app'],
     ['people', icons.users, 'Pessoas', 'quem está online e as contas'],
+    ['categories', icons.tag, 'Categorias', 'ícones e categorias criadas'],
     ['export', icons.download, 'Exportar backup', 'baixar uma cópia dos dados'],
     ['import', icons.upload, 'Importar backup', 'carregar uma cópia salva'],
     ['password', icons.sliders, 'Trocar minha senha', 'use pelo menos 8 caracteres'],
     ['signout', icons.chevronRight, 'Sair da conta', 'volta para a escolha de perfil']
   ];
-  if (guest) { items.splice(0, items.length, ['log', icons.list, 'Log', 'tudo o que foi feito aqui'], ['signout', icons.chevronRight, 'Sair do modo convidado', 'volta para a tela de entrada']); }
+  if (guest) { items.splice(0, items.length, ['log', icons.list, 'Log', 'tudo o que foi feito aqui'], ['categories', icons.tag, 'Categorias', 'ícones e categorias criadas'], ['signout', icons.chevronRight, 'Sair do modo convidado', 'volta para a tela de entrada']); }
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -2368,6 +2435,7 @@ function openSettingsModal() {
     const key = button.dataset.setting;
     close();
     if (key === 'log' || key === 'people') { activeView = key; editingTransactionId = null; render(); window.scrollTo(0, 0); return; }
+    if (key === 'categories') { openCategoriesModal(); return; }
     if (key === 'export') { exportData(); return; }
     if (key === 'import') { document.querySelector('#import-file').click(); return; }
     if (key === 'password') { openPasswordModal(); return; }
@@ -2421,7 +2489,7 @@ function addTransaction(formData) {
     createdBy: editing ? (editing.createdBy || (Object.hasOwn(peopleNames, editing.person) ? editing.person : undefined)) : activePerson
   };
   if (!tx.description || !Number.isFinite(tx.amount) || tx.amount <= 0 || !isValidRecordDate(tx.date) || !Object.hasOwn(categoryMeta, category) || !['fixo', 'variavel', 'pessoal'].includes(type)) return false;
-  tx.category = resolveCategory(category, formData.get('newCategory'));
+  tx.category = resolveCategory(category, formData.get('newCategory'), formData.get('newCategoryIcon'));
   if (editingTransactionId) {
     const index = state.transactions.findIndex((item) => item.id === editingTransactionId);
     if (index < 0) return false;

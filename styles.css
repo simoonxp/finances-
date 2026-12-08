@@ -653,3 +653,11 @@ input, select, textarea, .field input, .field select { font-size: 16px; }
 .sort-row { display: flex; align-items: center; gap: 10px; margin: 2px 2px 10px; }
 .sort-row label { color: var(--muted); font-size: 13px; flex: none; }
 .sort-row select { flex: 1; min-width: 0; background: var(--pill); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; font: inherit; font-size: 16px; }
+
+.icon-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.icon-choice { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: var(--pill); color: var(--ink); cursor: pointer; padding: 0; }
+.icon-choice svg { width: 20px; height: 20px; }
+.icon-choice.active { background: var(--good); color: #0d110f; border-color: var(--good); }
+.cat-edit { padding: 12px 0; border-top: 1px solid var(--line); }
+.cat-edit-head { display: flex; align-items: center; gap: 10px; }
+.cat-edit-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
