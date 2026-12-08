@@ -1,5 +1,5 @@
-const APP_VERSION = '0.21.0';
-const META_ID_RE = /^(dep|card|cx|inst|bank)-/;
+const APP_VERSION = '0.22.0';
+const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
 function usageColor(percent) { return percent >= 100 ? '#ff6b6b' : percent >= 80 ? '#f2c14e' : '#5fd38d'; }
@@ -99,7 +99,7 @@ function readPrefMonth() {
 function savePrefMonth() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ selectedMonth })); } catch { /* preferência local opcional */ } }
 
 function emptyState() {
-  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [], deposits: [], cards: [], cardExpenses: [], installments: [], bankItems: [] };
+  return { selectedMonth: currentMonthKey(), incomes: [], transactions: [], limits: { ele: 800, ela: 800 }, payments: [], goals: [], deposits: [], cards: [], cardExpenses: [], installments: [], bankItems: [], customCategories: [] };
 }
 function limitNumber(value, fallback) { return value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : fallback; }
 function viewKey(col, id) { return `${col}/${id}`; }
@@ -130,7 +130,9 @@ function rebuildState() {
   next.cardExpenses = metaAll.filter((record) => record.id.startsWith('cx-'));
   next.installments = metaAll.filter((record) => record.id.startsWith('inst-'));
   next.bankItems = metaAll.filter((record) => record.id.startsWith('bank-'));
+  next.customCategories = metaAll.filter((record) => record.id.startsWith('cat-'));
   state = next;
+  syncCustomCategories();
   lastView = snapshotView(state);
 }
 
@@ -138,7 +140,7 @@ function snapshotView(source) {
   const view = new Map();
   for (const col of COLLECTIONS) for (const rec of source[col]) view.set(viewKey(col, rec.id), JSON.stringify(rec));
   view.set('meta/limits', JSON.stringify({ ele: source.limits.ele, ela: source.limits.ela }));
-  for (const rec of [...(source.deposits || []), ...(source.cards || []), ...(source.cardExpenses || []), ...(source.installments || []), ...(source.bankItems || [])]) view.set(`meta/${rec.id}`, JSON.stringify(rec));
+  for (const rec of [...(source.deposits || []), ...(source.cards || []), ...(source.cardExpenses || []), ...(source.installments || []), ...(source.bankItems || []), ...(source.customCategories || [])]) view.set(`meta/${rec.id}`, JSON.stringify(rec));
   return view;
 }
 
@@ -187,7 +189,7 @@ function persist() {
   const byKey = new Map();
   for (const col of COLLECTIONS) for (const rec of state[col]) byKey.set(viewKey(col, rec.id), rec);
   byKey.set('meta/limits', { ele: state.limits.ele, ela: state.limits.ela });
-  for (const rec of [...(state.deposits || []), ...(state.cards || []), ...(state.cardExpenses || []), ...(state.installments || []), ...(state.bankItems || [])]) byKey.set(`meta/${rec.id}`, rec);
+  for (const rec of [...(state.deposits || []), ...(state.cards || []), ...(state.cardExpenses || []), ...(state.installments || []), ...(state.bankItems || []), ...(state.customCategories || [])]) byKey.set(`meta/${rec.id}`, rec);
   const ops = [];
   for (const [key, json] of wanted) if (lastView.get(key) !== json) { ops.push([key, lastView.has(key) ? 'edit' : 'add']); queueWrite(key, byKey.get(key)); }
   for (const key of lastView.keys()) if (!wanted.has(key)) { ops.push([key, 'delete']); queueWrite(key, null); }
@@ -620,6 +622,10 @@ function describeOp(key, kind, before, after) {
     }
     return `${kind === 'delete' ? 'Removeu' : 'Adicionou'} ${base}`;
   }
+  if (key.startsWith('meta/cat-')) {
+    const rec = pick(kind === 'delete' ? before : after) || {};
+    return `${kind === 'delete' ? 'Removeu' : 'Criou'} a categoria ${String(rec.label || '').slice(0, 30)}`;
+  }
   if (key.startsWith('meta/bank-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
     if (kind === 'edit') return `Atualizou a conexão bancária ${String(rec.name || '').slice(0, 40)}`;
@@ -798,6 +804,7 @@ function renderCards() {
         <div class="form-row"><div class="field"><label for="cx-amount">Valor</label><input id="cx-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div><div class="field"><label for="cx-date">Data</label><input id="cx-date" name="date" type="date" value="${defaultDateForMonth()}" required /></div></div>
         <div class="field"><label for="cx-invoice">Fatura que paga (opcional)</label><input id="cx-invoice" name="invoiceMonth" type="month" /></div>
         <div class="field"><label for="cx-category">Categoria</label><select id="cx-category" name="category">${Object.entries(categoryMeta).filter(([key]) => !['ajuste', 'fatura'].includes(key)).map(([key, meta]) => `<option value="${key}" ${key === 'outros' ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div>
+        <div class="field" data-newcat><label for="cx-new-category">Nome da nova categoria (opcional)</label><input id="cx-new-category" name="newCategory" maxlength="30" placeholder="Ex.: Presentes" autocomplete="off" /></div>
         <button class="form-submit" type="submit">Adicionar gasto no cartão</button>
       </form></section>
     ${installmentPanel}
@@ -879,6 +886,7 @@ function addCardExpense(formData) {
   if (manual) record.invoiceMonth = manual;
   const targetMonth = invoiceMonthOf(record);
   if (targetMonth >= currentMonthKey()) { const problem = limitProblem(card, amount); if (problem) { showToast(problem); return; } }
+  record.category = resolveCategory(category, formData.get('newCategory'));
   state.cardExpenses = [...(state.cardExpenses || []), record];
   selectedMonth = targetMonth; selectedCardId = card.id;
   persist(); render(); showToast(`${money(amount)} na fatura ${bankLabel(card.bank)} •••• ${card.last4} de ${monthTitle(selectedMonth)}: ${money(cardTotal(card.id, selectedMonth))}.`);
@@ -1569,6 +1577,41 @@ function personalTransactions(person = activePerson) {
   return monthTransactions().filter((tx) => tx.person === person && countsAsExpense(tx));
 }
 
+const CUSTOM_ACCENTS = ['#f08fd0', '#8fb4eb', '#7bd88f', '#f2c14e', '#5cc8d7', '#b8a1f5', '#e8a87c', '#34d3b0'];
+let customCategoryKeys = new Set();
+// Categorias criadas pelo casal entram em categoryMeta, então aparecem em todas as listas, gráficos e filtros.
+function syncCustomCategories() {
+  for (const key of customCategoryKeys) delete categoryMeta[key];
+  customCategoryKeys = new Set();
+  for (const rec of (state.customCategories || [])) {
+    if (!rec || typeof rec.id !== 'string' || !rec.label || Object.hasOwn(categoryMeta, rec.id)) continue;
+    let hash = 0; for (const ch of rec.id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    categoryMeta[rec.id] = { label: String(rec.label).slice(0, 30), icon: 'tag', color: '#222222', accent: CUSTOM_ACCENTS[hash % CUSTOM_ACCENTS.length], custom: true };
+    customCategoryKeys.add(rec.id);
+  }
+}
+
+// Se a categoria escolhida é "Outros" e o nome novo foi preenchido, cria a categoria (ou reaproveita uma com o mesmo nome).
+function resolveCategory(category, rawName) {
+  if (category !== 'outros') return category;
+  const label = String(rawName || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!label) return 'outros';
+  const wanted = normText(label);
+  const existing = Object.keys(categoryMeta).find((key) => !['ajuste', 'fatura'].includes(key) && normText(categoryMeta[key].label) === wanted);
+  if (existing) return existing;
+  const rec = { id: newRecordId('cat'), label, createdBy: activePerson };
+  state.customCategories = [...(state.customCategories || []), rec];
+  syncCustomCategories();
+  return rec.id;
+}
+
+document.addEventListener('change', (event) => {
+  const el = event.target;
+  if (!el || !el.matches || !el.matches('#category, #cx-category')) return;
+  const box = el.closest('form') && el.closest('form').querySelector('[data-newcat]');
+  if (box) { box.hidden = el.value !== 'outros'; if (box.hidden) { const input = box.querySelector('input'); if (input) input.value = ''; } }
+});
+
 function newRecordId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -2152,6 +2195,7 @@ function renderTransactionForm(editing) {
       <div class="field"><label for="description">O que foi?</label><input id="description" name="description" value="${editing ? escapeHtml(editing.description) : ''}" placeholder="Ex.: feira do mês" required /></div>
       <div class="form-row"><div class="field"><label for="amount">Valor</label><input id="amount" name="amount" inputmode="decimal" type="number" min="0.01" step="0.01" value="${editing ? editing.amount : ''}" placeholder="0,00" required /></div><div class="field"><label for="date">Data</label><input id="date" name="date" type="date" value="${editing?.date || defaultDateForMonth()}" required /></div></div>
       <div class="form-row"><div class="field"><label for="category">Categoria</label><select id="category" name="category">${Object.entries(categoryMeta).filter(([key]) => (key !== 'ajuste' || category === 'ajuste') && key !== 'fatura').map(([key, meta]) => `<option value="${key}" ${category === key ? 'selected' : ''}>${meta.label}</option>`).join('')}</select></div><div class="field"><label for="type">Tipo</label><select id="type" name="type">${[['variavel', 'Variável'], ['fixo', 'Fixo'], ['pessoal', 'Pessoal']].map(([key, label]) => `<option value="${key}" ${type === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
+      <div class="field" data-newcat${category === 'outros' ? '' : ' hidden'}><label for="new-category">Nome da nova categoria (opcional)</label><input id="new-category" name="newCategory" maxlength="30" placeholder="Ex.: Presentes" autocomplete="off" /></div>
       <div class="field"><label for="person">Responsável</label><select id="person" name="person" ${personal ? 'disabled' : ''}>${['compartilhado', 'ele', 'ela'].map((key) => `<option value="${key}" ${person === key ? 'selected' : ''}>${personLabel(key)}</option>`).join('')}</select></div>
       <button class="form-submit" type="submit">${editing ? 'Salvar alterações' : 'Salvar lançamento'}</button>
       ${editing ? '<button class="secondary-button" type="button" data-action="cancel-edit" style="width:100%;margin-top:8px">Cancelar edição</button>' : ''}
@@ -2354,6 +2398,7 @@ function addTransaction(formData) {
     createdBy: editing ? (editing.createdBy || (Object.hasOwn(peopleNames, editing.person) ? editing.person : undefined)) : activePerson
   };
   if (!tx.description || !Number.isFinite(tx.amount) || tx.amount <= 0 || !isValidRecordDate(tx.date) || !Object.hasOwn(categoryMeta, category) || !['fixo', 'variavel', 'pessoal'].includes(type)) return false;
+  tx.category = resolveCategory(category, formData.get('newCategory'));
   if (editingTransactionId) {
     const index = state.transactions.findIndex((item) => item.id === editingTransactionId);
     if (index < 0) return false;
