@@ -1,4 +1,4 @@
-const APP_VERSION = '0.23.0';
+const APP_VERSION = '0.23.1';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1185,7 +1185,7 @@ function openShareModal(person) {
   });
   const nativeButton = backdrop.querySelector('[data-native-share]');
   if (!navigator.share) nativeButton.hidden = true;
-  nativeButton.addEventListener('click', () => { navigator.share({ title: 'Casal Finanças', text: 'Casal Finanças: abra o link e entre com seu e-mail e senha.', url: siteLink() }).catch(() => {}); });
+  nativeButton.addEventListener('click', () => { navigator.share({ title: 'Finanças', text: 'Finanças: abra o link e entre com seu e-mail e senha.', url: siteLink() }).catch(() => {}); });
 }
 
 // ---------- Contas bancárias (Open Finance via Meu Pluggy) ----------
@@ -2472,7 +2472,7 @@ function togglePayment(id) {
 }
 
 function exportData() {
-  const payload = { ...state, exportedAt: new Date().toISOString(), app: 'Casal Finanças' };
+  const payload = { ...state, exportedAt: new Date().toISOString(), app: 'Finanças' };
   downloadBackup(payload, `casal-financas-${selectedMonth}.json`);
 }
 

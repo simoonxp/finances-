@@ -1,4 +1,4 @@
-# Casal Finanças
+# Finanças
 
 **Site: https://casal-financas-cwc.pages.dev**
 
