@@ -1,4 +1,4 @@
-const APP_VERSION = '0.25.2';
+const APP_VERSION = '0.25.3';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -2070,7 +2070,7 @@ function renderCardsDue() {
     const paidInfo = settled ? `fatura paga${paid.at ? ` em ${formatDate(String(paid.at).slice(0, 10))}` : ''}` : (paid ? `pago ${money(Number(paid.amount))} · falta o restante` : '');
     const info = settled ? paidInfo : (due && close) ? [`fecha dia ${close}`, `pagar até dia ${due}`, when].filter(Boolean).concat(paid ? [paidInfo] : []).join(' · ') : 'defina quando fecha e vence';
     const dayLabel = due ? String(due).padStart(2, '0') : '—';
-    return `<div class="payment-row due-row"${(due && close) ? '' : ` data-card-edit="${escapeHtml(card.id)}" style="cursor:pointer"`}${settled ? ' style="opacity:.75"' : ''}><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span><b class="payment-value due-amount ${settled ? 'amount-in' : 'amount-out'}">${money(total)}</b></div><button class="icon-button${settled ? ' paid' : ''}" type="button" data-card-paid="${escapeHtml(card.id)}" aria-label="${settled ? 'Desmarcar fatura paga' : 'Marcar fatura como paga'}">${icons.check}</button><button class="icon-button" type="button" data-card-edit="${escapeHtml(card.id)}" aria-label="Configurar cartão">${icons.gear}</button></div>`;
+    return `<div class="payment-row due-row"${(due && close) ? '' : ` data-card-edit="${escapeHtml(card.id)}" style="cursor:pointer"`}${settled ? ' style="opacity:.75"' : ''}><div class="payment-date" style="background:${bank.c1};color:${bank.fg}"><strong>${dayLabel}</strong><small>dia</small></div><div class="payment-info"><strong>${escapeHtml(bank.label)} •••• ${escapeHtml(card.last4)}</strong><span>${info}</span><b class="payment-value due-amount ${settled ? 'amount-in' : 'amount-out'}">${money(settled ? Number(paid.amount) || 0 : total)}</b></div><button class="icon-button${settled ? ' paid' : ''}" type="button" data-card-paid="${escapeHtml(card.id)}" aria-label="${settled ? 'Desmarcar fatura paga' : 'Marcar fatura como paga'}">${icons.check}</button><button class="icon-button" type="button" data-card-edit="${escapeHtml(card.id)}" aria-label="Configurar cartão">${icons.gear}</button></div>`;
   }).join('');
   return `<section class="panel" style="margin-top:14px"><div class="panel-heading"><div><h2 class="panel-title">Crédito a pagar</h2></div><button class="link-button" data-view="cards">${money(sum)}</button></div><div class="payment-list">${rows}</div></section>`;
 }
