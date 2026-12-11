@@ -1,4 +1,4 @@
-const APP_VERSION = '0.26.0';
+const APP_VERSION = '0.26.1';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -2132,6 +2132,28 @@ function bucketTotals(monthKey) {
   return totals;
 }
 
+function bucketYields(monthKey) {
+  const out = { reserva: 0, investimento: 0, meta: 0 };
+  for (const dep of state.deposits || []) {
+    if (dep.kind !== 'rendimento' || !Object.hasOwn(out, dep.bucket) || !(Number(dep.amount) > 0)) continue;
+    if (monthKey && !String(dep.date).startsWith(monthKey)) continue;
+    out[dep.bucket] = toCents(out[dep.bucket] + Number(dep.amount));
+  }
+  return out;
+}
+
+function renderYieldPanel(all) {
+  const y = bucketYields(null); const ym = bucketYields(selectedMonth);
+  const yTotal = toCents(y.reserva + y.investimento + y.meta); const yMonth = toCents(ym.reserva + ym.investimento + ym.meta);
+  const total = toCents(all.reserva + all.investimento + all.meta);
+  const pct = (gain, balance) => { const base = balance - gain; return base > 0 ? `${(gain / base * 100).toFixed(2).replace('.', ',')}%` : '—'; };
+  const rows = BUCKETS.map(([key, label]) => `<div class="salary-row"><div><strong>${label}</strong><small>${y[key] > 0 ? `${pct(y[key], all[key])} sobre o aplicado` : 'sem rendimento ainda'}</small></div><span class="salary-value amount-in">${y[key] > 0 ? '+' : ''}${money(y[key])}</span></div>`).join('');
+  return `<section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Rendimento</h2></div></div>
+    <p class="metric-value amount-in" style="font-size:26px;margin:2px 0 2px">${yTotal > 0 ? '+' : ''}${money(yTotal)}</p>
+    <p class="helper-note" style="margin:0 0 10px">${yTotal > 0 ? `${pct(yTotal, total)} sobre ${money(toCents(total - yTotal))} aplicados · ` : ''}neste mês: ${yMonth > 0 ? '+' : ''}${money(yMonth)}</p>
+    <div class="salary-list">${rows}</div></section>`;
+}
+
 function localIsoDate() { return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`; }
 
 function renderReserves() {
@@ -2149,6 +2171,7 @@ function renderReserves() {
       ${metricCard('Investimento', all.investimento, `neste mês: ${money(month.investimento)}`, 'trend', '#5fd38d', true, 'amount-in')}
       ${metricCard('Meta', all.meta, `neste mês: ${money(month.meta)}`, 'target', '#b8a1f5', true)}
     </section>
+    ${renderYieldPanel(all)}
     <div class="sort-row" style="margin-bottom:14px"><button class="soft-button" type="button" data-action="edit-buckets">${icons.sliders} Editar valor atual</button><button class="soft-button" type="button" data-action="add-yield">${icons.trend} Adicionar rendimento</button></div>
     <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2></div>${icons.plus}</div>
       <form id="deposit-form">
