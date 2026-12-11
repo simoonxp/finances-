@@ -1,4 +1,4 @@
-const APP_VERSION = '0.25.3';
+const APP_VERSION = '0.25.4';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -2116,7 +2116,7 @@ function renderOverview() {
 }
 
 const BUCKETS = [['reserva', 'Reserva'], ['investimento', 'Investimento'], ['meta', 'Meta']];
-const BUCKET_BOTH = ['reserva', 'investimento'];
+const BUCKET_BOTH = ['reserva', 'investimento', 'meta'];
 
 function bucketLabel(key) { return (BUCKETS.find((item) => item[0] === key) || [key, 'Reserva'])[1]; }
 
@@ -2149,7 +2149,7 @@ function renderReserves() {
     </section>
     <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2></div>${icons.plus}</div>
       <form id="deposit-form">
-        <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os dois (reserva e investimento)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
+        <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os três (reserva, investimento e meta)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
         <div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div>
         <button class="form-submit" type="submit">Adicionar</button>
       </form></section>
