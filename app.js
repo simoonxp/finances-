@@ -1,4 +1,4 @@
-const APP_VERSION = '0.26.2';
+const APP_VERSION = '0.26.3';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -1764,7 +1764,7 @@ function renderReconciliation(t) {
     ${row('− Gastos do mês', money(t.expenses), 'amount-out', false, workNote)}
     ${row('− Transporte de trabalho', money(t.work), 'amount-out')}
     ${t.bills > 0 ? row('− Faturas de cartão pagas', money(t.bills), 'amount-out') : ''}
-    ${row('− Reserva e investimento', money(t.deposited), 'amount-info')}
+    ${row('− Investimento e reserva', money(t.deposited), 'amount-info')}
     ${row('± Ajustes de saldo', signedMoney(t.adjustments), t.adjustments > 0 ? 'amount-in' : t.adjustments < 0 ? 'amount-out' : '')}
     ${row('= Livre agora', money(t.available), t.available < 0 ? 'amount-out' : 'amount-in', true)}</section>`;
 }
@@ -1834,7 +1834,7 @@ function advisorComments() {
     else say('info', `Você guardou ${money(cur.deposited)} (${inv}% da entrada). Uma meta comum é chegar em 10%.`);
   }
   const totals = bucketTotals(null);
-  if (totals.reserva + totals.investimento + totals.meta > 0) say('info', `No total, já são ${money(totals.reserva)} em reserva e ${money(totals.investimento)} investidos${totals.meta > 0 ? `, mais ${money(totals.meta)} na Meta` : ''}.`);
+  if (totals.reserva + totals.investimento + totals.meta > 0) say('info', `No total, já são ${money(totals.investimento)} investidos e ${money(totals.reserva)} em reserva${totals.meta > 0 ? `, mais ${money(totals.meta)} na Meta` : ''}.`);
 
   const due = (state.cards || []).map((card) => ({ card, total: cardRemaining(card, M) })).filter((item) => item.total > 0).sort((a, b) => dueSortKey(a.card, M) - dueSortKey(b.card, M));
   if (due.length) {
@@ -1900,7 +1900,7 @@ function finReplies(raw) {
   if (has('invest', 'reserva', 'meta', 'guardar', 'guardei', 'poupar', 'poupanca', 'cofrinho')) {
     const t = bucketTotals(null);
     const out = [cur.deposited > 0 ? `Em ${mName} você guardou ${money(cur.deposited)}${cur.income ? `, ${pct(cur.deposited, cur.income)}% da entrada` : ''}.` : `Em ${mName} ainda não foi guardado nada.`];
-    out.push(`No total: ${money(t.reserva)} em reserva e ${money(t.investimento)} investidos${t.meta > 0 ? `, mais ${money(t.meta)} na Meta` : ''}.`);
+    out.push(`No total: ${money(t.investimento)} investidos e ${money(t.reserva)} em reserva${t.meta > 0 ? `, mais ${money(t.meta)} na Meta` : ''}.`);
     if (cur.income > 0 && pct(cur.deposited, cur.income) < 10) out.push('Uma meta comum é guardar 10% da entrada.');
     return out;
   }
@@ -2098,7 +2098,7 @@ function renderOverview() {
         <div><p class="hero-label">livre para o resto do mês</p><div class="hero-number${available < 0 ? ' amount-out' : ''}">${money(available)}</div></div>
         <div class="hero-bottom"><button class="primary-button" data-action="add-transaction">${icons.plus} Novo lançamento</button><button class="primary-button" data-action="add-salary">${icons.plus} Adicionar salário</button><button class="ghost-light" data-action="edit-balance">${icons.sliders} Editar valor atual</button><button class="ghost-light" data-view="planning">${icons.sliders} Ajustar orçamento</button></div>
       </div>
-      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">da entrada saiu</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}${totals.bills > 0 ? `<span class="transport-note">+ ${money(totals.bills)} Faturas pagas</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Reserva e invest.</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
+      <div class="hero-breakdown"><div class="ring-wrap"><div class="ring" style="--progress:${usedPercent}%;--ring-color:${usageColor(usedPercent)}"></div><div class="ring-text"><span class="ring-percent">${usedPercent}%</span><span class="ring-caption">da entrada saiu</span></div></div><div><div class="mini-stat"><span class="mini-stat-label">Entrou</span><span class="mini-stat-value amount-in">${money(income)}</span></div><div class="mini-stat"><span class="mini-stat-label">Já saiu</span><span class="mini-stat-value amount-out">${money(expenses)}</span>${totals.work > 0 ? `<span class="transport-note">+ ${money(totals.work)} Transporte</span>` : ''}${totals.bills > 0 ? `<span class="transport-note">+ ${money(totals.bills)} Faturas pagas</span>` : ''}</div><div class="mini-stat"><span class="mini-stat-label">Invest. e reserva</span><span class="mini-stat-value amount-info">${money(deposited)}</span></div></div></div>
     </section>
     ${renderCardsDue()}
     ${renderReconciliation(totals)}
@@ -2106,7 +2106,7 @@ function renderOverview() {
       ${metricCard('Contas fixas', fixed, 'recorrentes no mês', 'home', '#7aa2f7')}
       ${metricCard('Variáveis', variable, 'mercado, lazer e mais', 'trend', '#f2c14e')}
       ${metricCard('Pessoais', personal, 'limites individuais', 'heart', '#f28fb1')}
-      ${metricCard('Reserva e invest.', deposited, 'já descontado do saldo', 'target', '#7aa2f7', true, 'amount-info')}
+      ${metricCard('Invest. e reserva', deposited, 'já descontado do saldo', 'target', '#7aa2f7', true, 'amount-info')}
     </section>
     <div class="section-grid">
       <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Para onde está indo</h2></div><button class="link-button" data-view="transactions">ver tudo</button></div><div class="category-list">${categoryTotals.length ? categoryTotals.slice(0, 5).map((item, index) => { const meta = categoryMeta[item.key]; return `<div class="category-row">${iconFor(item.key)}<div class="category-info"><div class="category-line"><span class="category-name">${meta.label}</span><span class="category-amount">${money(item.value)}</span></div><div class="progress-track"><div class="progress-fill" style="width:${Math.round((item.value / maxCategory) * 100)}%;background:${meta.accent || '#f2f2f2'}"></div></div></div><span class="category-total">${income ? Math.round(item.value / income * 100) : 0}%</span></div>`; }).join('') : emptyState('Ainda não há lançamentos neste mês.')}</div></section>
@@ -2117,14 +2117,14 @@ function renderOverview() {
   </div>`;
 }
 
-const BUCKETS = [['reserva', 'Reserva'], ['investimento', 'Investimento'], ['meta', 'Meta']];
-const BUCKET_BOTH = ['reserva', 'investimento', 'meta'];
+const BUCKETS = [['investimento', 'Investimento'], ['reserva', 'Reserva'], ['meta', 'Meta']];
+const BUCKET_BOTH = ['investimento', 'reserva', 'meta'];
 
 function bucketLabel(key) { return (BUCKETS.find((item) => item[0] === key) || [key, 'Reserva'])[1]; }
 
 // Tudo manual: o total de cada destino é a soma dos valores adicionados.
 function bucketTotals(monthKey) {
-  const totals = { reserva: 0, investimento: 0, meta: 0 };
+  const totals = { investimento: 0, reserva: 0, meta: 0 };
   for (const dep of state.deposits || []) {
     if (monthKey && (dep.kind === 'rendimento' || !String(dep.date).startsWith(monthKey))) continue;
     if (Object.hasOwn(totals, dep.bucket) && (Number(dep.amount) > 0 || (dep.kind === 'ajuste' && Number(dep.amount) < 0))) totals[dep.bucket] = toCents(totals[dep.bucket] + Number(dep.amount));
@@ -2133,7 +2133,7 @@ function bucketTotals(monthKey) {
 }
 
 function bucketYields() {
-  const out = { reserva: 0, investimento: 0, meta: 0 };
+  const out = { investimento: 0, reserva: 0, meta: 0 };
   for (const dep of state.deposits || []) {
     if (dep.kind !== 'rendimento' || !Object.hasOwn(out, dep.bucket) || !(Number(dep.amount) > 0)) continue;
     out[dep.bucket] = toCents(out[dep.bucket] + Number(dep.amount));
@@ -2163,23 +2163,23 @@ function renderReserves() {
   const months = [...monthKeys].filter((key) => /^\d{4}-\d{2}$/.test(key)).sort((a, b) => b.localeCompare(a)).slice(0, 12).map((key) => [key, bucketTotals(key)]).filter(([, t]) => t.reserva > 0 || t.investimento > 0 || t.meta > 0);
   const monthLabel = (key) => { const [year, mm] = key.split('-'); return `${monthNames[Number(mm) - 1]} de ${year}`; };
   const depositRows = deposits.map((dep) => `<div class="salary-row"><div><strong>${bucketLabel(dep.bucket)}${dep.kind === 'rendimento' ? ' · rendimento' : dep.kind === 'ajuste' ? ' · ajuste' : ''}</strong><small>${formatDate(dep.date)}${dep.createdBy ? ` · ${personLabel(dep.createdBy)}` : ''}</small></div><span class="salary-value" style="color:${{ reserva: '#7aa2f7', meta: '#b8a1f5' }[dep.bucket] || '#5fd38d'}">${dep.kind === 'ajuste' ? signedMoney(Number(dep.amount)) : dep.kind === 'rendimento' ? '+' + money(dep.amount) : money(dep.amount)}</span><button class="transaction-delete" data-deposit-delete="${escapeHtml(dep.id)}" aria-label="Remover valor adicionado">${icons.trash}</button></div>`).join('');
-  return `<div class="view">${renderMonthHeader('Reserva e investimento')}
+  return `<div class="view">${renderMonthHeader('Investimento e reserva')}
     <section class="metric-grid reserve-grid">
-      <div class="reserve-total">${metricCard('Total guardado', toCents(all.reserva + all.investimento + all.meta), `reserva + investimento + meta · neste mês entrou ${money(toCents(month.reserva + month.investimento + month.meta))}`, 'target', '#eaf1ec', true)}</div>
-      ${metricCard('Reserva', all.reserva, `neste mês: ${money(month.reserva)}`, 'wallet', '#7aa2f7', true, 'amount-info')}
+      <div class="reserve-total">${metricCard('Total guardado', toCents(all.reserva + all.investimento + all.meta), `investimento + reserva + meta · neste mês entrou ${money(toCents(month.reserva + month.investimento + month.meta))}`, 'target', '#eaf1ec', true)}</div>
       ${metricCard('Investimento', all.investimento, `neste mês: ${money(month.investimento)}`, 'trend', '#5fd38d', true, 'amount-in')}
+      ${metricCard('Reserva', all.reserva, `neste mês: ${money(month.reserva)}`, 'wallet', '#7aa2f7', true, 'amount-info')}
       ${metricCard('Meta', all.meta, `neste mês: ${money(month.meta)}`, 'target', '#b8a1f5', true)}
     </section>
     ${renderYieldPanel(all)}
     <div class="sort-row" style="margin-bottom:14px"><button class="soft-button" type="button" data-action="edit-buckets">${icons.sliders} Editar valor atual</button><button class="soft-button" type="button" data-action="add-yield">${icons.trend} Atualizar rendimento</button></div>
     <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2></div>${icons.plus}</div>
       <form id="deposit-form">
-        <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os três (reserva, investimento e meta)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
+        <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os três (investimento, reserva e meta)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
         <div class="field"><label for="dep-date">Data</label><input id="dep-date" name="date" type="date" value="${localIsoDate()}" required /></div>
         <button class="form-submit" type="submit">Adicionar</button>
       </form></section>
     <section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Valores adicionados</h2></div></div><div class="salary-list">${depositRows || '<p class="helper-note">Nada adicionado.</p>'}</div></section>
-    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>reserva, investimento e meta</small></div><span class="salary-value">Reserva ${money(t.reserva)}<small>Invest. ${money(t.investimento)} · Meta ${money(t.meta)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
+    <section class="panel"><div class="panel-heading"><div><h2 class="panel-title">Mês a mês</h2></div></div><div class="salary-list">${months.length ? months.map(([key, t]) => `<div class="salary-row"><div><strong>${monthLabel(key)}</strong><small>investimento, reserva e meta</small></div><span class="salary-value">Invest. ${money(t.investimento)}<small>Reserva ${money(t.reserva)} · Meta ${money(t.meta)}</small></span></div>`).join('') : '<p class="helper-note">Ainda não há valores.</p>'}</div></section>
   </div>`;
 }
 

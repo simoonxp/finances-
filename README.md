@@ -12,7 +12,7 @@ Duas pessoas veem o mesmo orçamento no computador e no celular, com atualizaç�
   com cada cartão ordenado pelo vencimento mais próximo (dia que fecha, último dia de pagar, dias restantes).
 - **Lançamentos** e **Pessoal**: gastos por categoria (inclui Animal de Estimação e Besteirinhas), responsável
   (cada pessoa ou Casal), limites individuais e tabela de quanto cada um gastou.
-- **Reservas**: reserva e investimento lançados à mão, com total de cada um.
+- **Reservas**: investimento, reserva e meta lançados à mão, com total de cada um.
 - **Cartões**: limite, dia que fecha e dia de vencimento, fatura de cada mês, mês da fatura de cada gasto,
   parcelados (valor igual por mês ou parcelas com valores diferentes que somam o total) e edição de uma parcela individual.
   O limite do cartão é respeitado.
