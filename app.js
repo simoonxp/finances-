@@ -1,4 +1,4 @@
-const APP_VERSION = '0.26.1';
+const APP_VERSION = '0.26.2';
 const META_ID_RE = /^(dep|card|cx|inst|bank|cat)-/;
 const PERSON_COLORS = { ele: '#7aa2f7', ela: '#f28fb1' };
 function avatarStyle(person) { const c = PERSON_COLORS[person] || '#a3a3a3'; return `background:${c}26;color:${c}`; }
@@ -664,7 +664,7 @@ function describeOp(key, kind, before, after) {
   if (key.startsWith('meta/dep-')) {
     const rec = pick(kind === 'delete' ? before : after) || {};
     const where = { reserva: ['da Reserva', 'na Reserva'], meta: ['da Meta', 'na Meta'] }[rec.bucket] || ['do Investimento', 'no Investimento'];
-    if (rec.kind === 'rendimento') return kind === 'delete' ? `Removeu rendimento de ${money(rec.amount)} ${where[0]}` : `Adicionou rendimento de ${money(rec.amount)} ${where[1]}`;
+    if (rec.kind === 'rendimento') return kind === 'edit' ? `Atualizou o rendimento ${where[0]} para ${money(rec.amount)}` : kind === 'delete' ? `Removeu rendimento de ${money(rec.amount)} ${where[0]}` : `Adicionou rendimento de ${money(rec.amount)} ${where[1]}`;
     if (rec.kind === 'ajuste') return kind === 'delete' ? `Removeu ajuste de ${signedMoney(Number(rec.amount))} ${where[0]}` : `Ajustou o valor atual ${where[0]}: ${signedMoney(Number(rec.amount))}`;
     return kind === 'delete' ? `Removeu ${money(rec.amount)} ${where[0]}` : `Adicionou ${money(rec.amount)} ${where[1]}`;
   }
@@ -2126,31 +2126,30 @@ function bucketLabel(key) { return (BUCKETS.find((item) => item[0] === key) || [
 function bucketTotals(monthKey) {
   const totals = { reserva: 0, investimento: 0, meta: 0 };
   for (const dep of state.deposits || []) {
-    if (monthKey && !String(dep.date).startsWith(monthKey)) continue;
+    if (monthKey && (dep.kind === 'rendimento' || !String(dep.date).startsWith(monthKey))) continue;
     if (Object.hasOwn(totals, dep.bucket) && (Number(dep.amount) > 0 || (dep.kind === 'ajuste' && Number(dep.amount) < 0))) totals[dep.bucket] = toCents(totals[dep.bucket] + Number(dep.amount));
   }
   return totals;
 }
 
-function bucketYields(monthKey) {
+function bucketYields() {
   const out = { reserva: 0, investimento: 0, meta: 0 };
   for (const dep of state.deposits || []) {
     if (dep.kind !== 'rendimento' || !Object.hasOwn(out, dep.bucket) || !(Number(dep.amount) > 0)) continue;
-    if (monthKey && !String(dep.date).startsWith(monthKey)) continue;
     out[dep.bucket] = toCents(out[dep.bucket] + Number(dep.amount));
   }
   return out;
 }
 
 function renderYieldPanel(all) {
-  const y = bucketYields(null); const ym = bucketYields(selectedMonth);
-  const yTotal = toCents(y.reserva + y.investimento + y.meta); const yMonth = toCents(ym.reserva + ym.investimento + ym.meta);
+  const y = bucketYields(null);
+  const yTotal = toCents(y.reserva + y.investimento + y.meta);
   const total = toCents(all.reserva + all.investimento + all.meta);
   const pct = (gain, balance) => { const base = balance - gain; return base > 0 ? `${(gain / base * 100).toFixed(2).replace('.', ',')}%` : '—'; };
-  const rows = BUCKETS.map(([key, label]) => `<div class="salary-row"><div><strong>${label}</strong><small>${y[key] > 0 ? `${pct(y[key], all[key])} sobre o aplicado` : 'sem rendimento ainda'}</small></div><span class="salary-value amount-in">${y[key] > 0 ? '+' : ''}${money(y[key])}</span></div>`).join('');
+  const rows = BUCKETS.map(([key, label]) => `<div class="salary-row"><div><strong>${label}</strong><small>${y[key] > 0 ? (all[key] - y[key] > 0 ? `${pct(y[key], all[key])} sobre o aplicado` : 'rendimento') : 'sem rendimento ainda'}</small></div><span class="salary-value amount-in">${y[key] > 0 ? '+' : ''}${money(y[key])}</span></div>`).join('');
   return `<section class="panel" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Rendimento</h2></div></div>
     <p class="metric-value amount-in" style="font-size:26px;margin:2px 0 2px">${yTotal > 0 ? '+' : ''}${money(yTotal)}</p>
-    <p class="helper-note" style="margin:0 0 10px">${yTotal > 0 ? `${pct(yTotal, total)} sobre ${money(toCents(total - yTotal))} aplicados · ` : ''}neste mês: ${yMonth > 0 ? '+' : ''}${money(yMonth)}</p>
+    <p class="helper-note" style="margin:0 0 10px">${yTotal > 0 ? `${pct(yTotal, total)} sobre ${money(toCents(total - yTotal))} aplicados` : 'ainda sem rendimento'}</p>
     <div class="salary-list">${rows}</div></section>`;
 }
 
@@ -2172,7 +2171,7 @@ function renderReserves() {
       ${metricCard('Meta', all.meta, `neste mês: ${money(month.meta)}`, 'target', '#b8a1f5', true)}
     </section>
     ${renderYieldPanel(all)}
-    <div class="sort-row" style="margin-bottom:14px"><button class="soft-button" type="button" data-action="edit-buckets">${icons.sliders} Editar valor atual</button><button class="soft-button" type="button" data-action="add-yield">${icons.trend} Adicionar rendimento</button></div>
+    <div class="sort-row" style="margin-bottom:14px"><button class="soft-button" type="button" data-action="edit-buckets">${icons.sliders} Editar valor atual</button><button class="soft-button" type="button" data-action="add-yield">${icons.trend} Atualizar rendimento</button></div>
     <section class="form-card" style="margin-bottom:14px"><div class="panel-heading"><div><h2 class="panel-title">Adicionar valor</h2></div>${icons.plus}</div>
       <form id="deposit-form">
         <div class="form-row"><div class="field"><label for="dep-bucket">Destino</label><select id="dep-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join('')}<option value="ambos">Os três (reserva, investimento e meta)</option></select></div><div class="field"><label for="dep-amount">Valor</label><input id="dep-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
@@ -2236,29 +2235,38 @@ function openBucketsModal() {
 
 function openYieldModal() {
   if (!activePerson) return;
+  const current = bucketYields(null);
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="yield-title">
-    <div class="modal-head"><div><h2 class="modal-title" id="yield-title">Adicionar rendimento</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
+    <div class="modal-head"><div><h2 class="modal-title" id="yield-title">Atualizar rendimento</h2></div><button class="modal-close" data-close-modal aria-label="Fechar">×</button></div>
     <form id="yield-form">
-      <div class="form-row"><div class="field"><label for="yield-bucket">Cofrinho</label><select id="yield-bucket" name="bucket">${BUCKETS.map(([key, label]) => `<option value="${key}"${key === 'investimento' ? ' selected' : ''}>${label}</option>`).join('')}</select></div><div class="field"><label for="yield-amount">Rendimento</label><input id="yield-amount" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" required /></div></div>
-      <div class="field"><label for="yield-date">Data</label><input id="yield-date" name="date" type="date" value="${localIsoDate()}" required /></div>
-      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Adicionar</button></div>
+      ${BUCKETS.map(([key, label]) => `<div class="field"><label for="yd-${key}">${label} · quanto já rendeu</label><input id="yd-${key}" data-yield="${key}" type="number" inputmode="decimal" step="0.01" min="0" value="${current[key].toFixed(2)}" required /></div>`).join('')}
+      <div class="modal-actions"><button class="secondary-button" type="button" data-close-modal>Cancelar</button><button class="form-submit" type="submit">Atualizar</button></div>
     </form>
   </section>`;
   document.body.appendChild(backdrop);
   const close = () => backdrop.remove();
   backdrop.querySelectorAll('[data-close-modal]').forEach((button) => button.addEventListener('click', close));
   backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+  const inputs = [...backdrop.querySelectorAll('[data-yield]')];
   backdrop.querySelector('#yield-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const data = new FormData(event.target);
-    const bucket = data.get('bucket'); const amount = Math.round(Number(data.get('amount')) * 100) / 100; const date = data.get('date');
-    if (!BUCKETS.some((item) => item[0] === bucket) || !Number.isFinite(amount) || amount <= 0 || amount > 100000000 || !isValidRecordDate(date)) { showToast('Confira o cofrinho, o valor e a data.'); return; }
-    state.deposits = [...(state.deposits || []), { id: newRecordId('dep'), bucket, amount, date, kind: 'rendimento', description: 'Rendimento', createdBy: activePerson }];
-    persist(); render(); close(); showToast(`Rendimento de ${money(amount)} somado em ${bucketLabel(bucket)}.`);
+    if (inputs.some((input) => input.value === '' || !Number.isFinite(Number(input.value)) || Number(input.value) < 0 || Number(input.value) > 100000000)) { showToast('Confira os valores.'); return; }
+    const date = localIsoDate();
+    let deposits = state.deposits || []; let changed = false;
+    for (const input of inputs) {
+      const key = input.dataset.bucket || input.dataset.yield;
+      const value = Math.round(Number(input.value) * 100) / 100;
+      if (value === current[key]) continue;
+      changed = true;
+      deposits = deposits.filter((dep) => !(dep.kind === 'rendimento' && dep.bucket === key));
+      if (value > 0) deposits = [...deposits, { id: `dep-rend-${key}`, bucket: key, amount: value, date, kind: 'rendimento', description: 'Rendimento', createdBy: activePerson }];
+    }
+    if (!changed) { close(); return; }
+    state.deposits = deposits; persist(); render(); close(); showToast('Rendimento atualizado.');
   });
-  backdrop.querySelector('#yield-amount').focus();
+  inputs[0].focus(); inputs[0].select();
 }
 
 function deleteDeposit(id) {
