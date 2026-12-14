@@ -1,48 +1,91 @@
-# Finanças
+# 💰 Finanças — Orçamento a Dois
 
-**Site: https://casal-financas-cwc.pages.dev**
+<p align="left">
+  <img src="https://img.shields.io/badge/Status-Online-brightgreen?style=for-the-badge" />
+  <img src="https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white" />
+  <img src="https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white" />
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" />
+  <img src="https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" />
+  <img src="https://img.shields.io/badge/Cloudflare%20Pages-F38020?style=for-the-badge&logo=cloudflare&logoColor=white" />
+  <img src="https://img.shields.io/badge/PWA-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white" />
+  <img src="https://img.shields.io/badge/Deno-000000?style=for-the-badge&logo=deno&logoColor=white" />
+  <img src="https://img.shields.io/badge/Open%20Finance-Pluggy-00B140?style=for-the-badge" />
+</p>
 
-Orçamento a dois, em português, com tema escuro e layout pensado para iPhone (funciona como app na Tela de Início).
-Duas pessoas veem o mesmo orçamento no computador e no celular, com atualização ao vivo.
+---
 
-## O que o app faz
+## 📌 Visão Geral
 
-- **Visão geral**: quanto está livre no mês, anel de quanto da entrada já saiu, contas que fecham ao centavo
-  (entrou − gastos − transporte de trabalho − reserva/investimento ± ajustes = livre) e o painel **Crédito a pagar**
-  com cada cartão ordenado pelo vencimento mais próximo (dia que fecha, último dia de pagar, dias restantes).
-- **Lançamentos** e **Pessoal**: gastos por categoria (inclui Animal de Estimação e Besteirinhas), responsável
-  (cada pessoa ou Casal), limites individuais e tabela de quanto cada um gastou.
-- **Reservas**: investimento, reserva e meta lançados à mão, com total de cada um.
-- **Cartões**: limite, dia que fecha e dia de vencimento, fatura de cada mês, mês da fatura de cada gasto,
-  parcelados (valor igual por mês ou parcelas com valores diferentes que somam o total) e edição de uma parcela individual.
-  O limite do cartão é respeitado.
-- **Fin**: comentários automáticos sobre entradas, gastos, investimento e cartões, calculados no próprio aparelho
-  (não usa IA externa).
-- **Configurações** (engrenagem): Log de atividades, Pessoas, backup (exportar e importar), trocar senha e sair.
-- **Pessoas**: quem está online, última entrada, registro de cada um e **Contas bancárias** (Open Finance, veja abaixo).
-- **Atualizar**: o botão de seta circular ao lado da engrenagem baixa a versão nova sem precisar fechar o app.
-  A versão aparece no selo `v0.x.x`.
+Aplicativo web de **orçamento pessoal e a dois**, em português, com tema escuro e layout pensado para o **iPhone**
+(funciona como app na Tela de Início). Duas pessoas veem o mesmo orçamento no computador e no celular, com atualização ao vivo.
 
-## Tipos de acesso
+🔗 **Acesse online:** [casal-financas-cwc.pages.dev](https://casal-financas-cwc.pages.dev)
 
-- **Casal**: as duas contas listadas em `allowed_people`; compartilham o orçamento em `records`.
-- **Convidado**: botão na tela de entrada. Mostra o app com dados de exemplo; nada é salvo.
-- **Cadastro**: qualquer pessoa pode criar uma conta com um **orçamento próprio e privado**
-  (`supabase/contas_proprias.sql`). Em **Pessoas**, ela pode **Adicionar pessoa** (cadastrar ou entrar)
-  para compartilhar esse orçamento com mais uma pessoa (no máximo duas por orçamento).
-  A conta de quem já tem lançamentos próprios não é mesclada à de outro orçamento.
+---
 
-## Como funciona
+## 🎯 O que o app faz
 
-- **Site estático** em JavaScript puro (sem framework e sem etapa de build): `index.html`, `app.js`, `styles.css`.
-- **Supabase** guarda os dados (Postgres), cuida do login (e-mail e senha) e envia as mudanças ao vivo (Realtime).
-- **Acesso por regras do banco (RLS)**: o casal é definido por `supabase/schema.sql`; os orçamentos próprios por
-  `supabase/contas_proprias.sql`. Cada pessoa só enxerga as linhas do próprio orçamento.
-- `config.js` tem a URL do projeto e a chave *publishable*, que foi feita para ficar no navegador.
-  Nenhuma chave secreta fica neste repositório.
-- **Tudo é registrado**: cada ação é atribuída a quem estava logado e aparece no Log.
+| Área | O que tem |
+|---|---|
+| 🏠 **Visão geral** | Quanto está livre no mês, anel de quanto da entrada já saiu e contas que fecham ao centavo (entrou − gastos − transporte de trabalho − investimento/reserva ± ajustes = livre). Painel **Crédito a pagar** com cada cartão ordenado pelo vencimento mais próximo e botão para marcar a fatura como paga. |
+| 🧾 **Lançamentos** e 👤 **Pessoal** | Gastos por categoria (com ícones, inclusive categorias criadas por você), responsável (cada pessoa ou Casal), limites individuais e ordenação por mais recentes, valor e outros. |
+| 🐷 **Reservas** | Três cofrinhos, sempre nesta ordem: **Investimento, Reserva e Meta**. Depósito (sai do saldo livre), **editar valor atual**, **atualizar rendimento** e painel de quanto já rendeu. |
+| 💳 **Cartões** | Limite, dia que fecha e dia de vencimento, fatura de cada mês, parcelados (parcelas iguais ou com valores diferentes que somam o total) e edição de uma parcela individual. |
+| 🤖 **Fin** | Chat que comenta entradas, gastos, investimento e cartões. As respostas são calculadas no próprio aparelho (não usa IA externa). |
+| 🏦 **Contas bancárias** | Conexão opcional por Open Finance (veja abaixo). |
+| ⚙️ **Configurações** | Log de atividades, Pessoas, categorias, backup (exportar e importar), trocar senha e sair. |
 
-## Montar o seu
+O botão de seta circular ao lado da engrenagem baixa a versão nova sem precisar fechar o app. A versão aparece no selo `v0.x.x`.
+
+---
+
+## 🔐 Tipos de acesso
+
+- **Casal:** as duas contas listadas em `allowed_people` compartilham o orçamento em `records`.
+- **Convidado:** botão na tela de entrada. Mostra o app com dados de exemplo; nada é salvo.
+- **Cadastro:** qualquer pessoa pode criar uma conta com um **orçamento próprio e privado** (`supabase/contas_proprias.sql`).
+  Em **Pessoas**, ela pode **Adicionar pessoa** para compartilhar o orçamento com mais uma (no máximo duas por orçamento).
+
+---
+
+## 🛠 Tecnologias Utilizadas
+
+| Tecnologia | Uso |
+|---|---|
+| **HTML5** | Estrutura do app (`index.html`) |
+| **CSS3** | Tema escuro e layout responsivo (`styles.css`) |
+| **JavaScript puro** | Toda a lógica, sem framework e sem etapa de build (`app.js`) |
+| **Supabase** | Banco Postgres, login por e-mail e senha e atualização ao vivo (Realtime) |
+| **PostgreSQL + RLS** | Cada pessoa só enxerga as linhas do próprio orçamento |
+| **Cloudflare Pages** | Publicação automática a cada push em `main` |
+| **PWA** | Instala na Tela de Início do iPhone (`manifest.json`) |
+| **Deno (Edge Function)** | Função `pluggy` que fala com o Open Finance |
+| **Pluggy / Meu Pluggy** | Open Finance (opcional) |
+
+---
+
+## 📂 Estrutura do Projeto
+
+```
+finances-/
+|
+|-- index.html                  # Página principal
+|-- app.js                      # Lógica do app
+|-- styles.css                  # Estilos
+|-- config.js                   # URL e chave publishable do Supabase
+|-- manifest.json               # Configuração do app (PWA)
+|-- logo-*.png                  # Ícones do app
+|-- vendor/                     # Bibliotecas locais
+|-- supabase/
+|   |-- schema.sql              # Tabelas e regras do casal
+|   |-- contas_proprias.sql     # Orçamentos próprios (cadastro)
+|   |-- functions/pluggy/       # Edge Function do Open Finance
+```
+
+---
+
+## 🚀 Montar o seu
 
 1. Crie um projeto no [Supabase](https://supabase.com) (plano gratuito).
 2. No *SQL Editor*, rode `supabase/schema.sql` depois de trocar os dois e-mails de exemplo pelos reais
@@ -53,11 +96,13 @@ Duas pessoas veem o mesmo orçamento no computador e no celular, com atualizaç�
    Para um uso só do casal, desligue essa opção e não rode esse arquivo.
 5. Coloque a URL e a chave *publishable* do projeto em `config.js`.
 6. Publique a pasta como site estático (por exemplo, Cloudflare Pages ligado a este repositório,
-   sem comando de build e com a raiz como diretório de saída). Cada push em `main` publica sozinho.
+   sem comando de build e com a raiz como diretório de saída).
 
-## Contas bancárias (Open Finance, opcional)
+---
 
-Em **Pessoas → Contas bancárias** o casal conecta bancos pelo [Meu Pluggy](https://meu.pluggy.ai) (Open Finance).
+## 🏦 Contas bancárias (Open Finance, opcional)
+
+Em **Pessoas → Contas bancárias** o casal conecta bancos pelo [Meu Pluggy](https://meu.pluggy.ai).
 O app busca os lançamentos da **conta corrente** dos últimos 45 dias e mostra uma **tela de revisão**:
 nada entra no orçamento sem ser marcado, pagamentos de fatura de cartão são ignorados e o que parece já lançado vem desmarcado.
 Cartões de crédito ainda não são importados.
@@ -71,14 +116,36 @@ Para ativar:
    Esses valores ficam **só no Supabase**, nunca no repositório nem no navegador.
 4. Só quem é do casal consegue chamar a função.
 
-Confira os termos e preços da Pluggy depois do período de teste.
+> Confira os termos e preços da Pluggy depois do período de teste.
 
-## Backup e importação
+---
+
+## 💾 Backup e importação
 
 **Exportar backup** baixa um JSON. A importação só **adiciona** o que falta, preserva os IDs
 e nunca apaga nem altera um registro que já exista.
 
-## Privacidade
+---
+
+## 🔒 Privacidade
 
 Não coloque neste repositório e-mails de pessoas, backups com dados reais nem chaves secretas
 (`service_role`, `secret`, `client_secret` da Pluggy ou chaves de API).
+
+---
+
+## 👨‍💻 Autor
+
+**Felipe Simon**
+- 🎓 Ciência de Dados — FATEC
+- 📍 São Bernardo do Campo, SP
+- 💼 [LinkedIn](https://www.linkedin.com/in/felipe-simon-83ba10352)
+- 🐙 [GitHub](https://github.com/simoonxp)
+
+---
+
+<p align="left">
+  <img src="https://img.shields.io/badge/Finan%C3%A7as-Or%C3%A7amento%20a%20dois-3ECF8E?style=flat-square" />
+  <img src="https://img.shields.io/badge/iPhone-PWA-000000?style=flat-square&logo=apple&logoColor=white" />
+  <img src="https://img.shields.io/badge/Feito%20com-JavaScript%20puro-F7DF1E?style=flat-square&logo=javascript&logoColor=black" />
+</p>
