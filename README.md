@@ -43,42 +43,21 @@ O Finanças é um aplicativo web de orçamento, em português, com tema escuro e
 - **Backup:** exportar e importar em JSON; a importação só adiciona e nunca altera o que já existe
 - **Atualizar:** botão de seta circular ao lado da engrenagem baixa a versão nova sem fechar o app
 
+## Como usar
+
+1. Abra o [site](https://casal-financas-cwc.pages.dev). No iPhone, use o Safari e escolha *Compartilhar → Adicionar à Tela de Início* para instalar como app.
+2. Toque em **Criar conta**, informe e-mail e senha (mínimo de 8 caracteres), confirme a senha e toque em **Cadastrar**. Se já tiver conta, use **Entrar**. Para só conhecer, toque em **Entrar como convidado** (nada é salvo).
+3. Na **Visão geral**, use **Adicionar salário** e **Novo lançamento** para registrar o que entra e o que sai.
+4. Em **Cartões**, cadastre o cartão com o dia que fecha e o dia de vencimento; ele passa a aparecer no **Crédito a pagar**.
+5. Em **Reservas**, lance o que guardou em Investimento, Reserva e Meta.
+6. Para dividir o orçamento com outra pessoa, vá em **Pessoas → Adicionar pessoa** (cadastrar ou entrar).
+7. Para pegar uma versão nova, toque na seta circular ao lado da engrenagem.
+
 ## Tecnologias
 
 <p>
   <img src="https://skillicons.dev/icons?i=html,css,js,deno,cloudflare,supabase,postgres,git,github" alt="Tecnologias do projeto">
 </p>
-
-JavaScript puro, sem framework e sem etapa de build. Supabase para banco, login e atualização ao vivo, Cloudflare Pages para publicar a cada push em `main` e uma Edge Function em Deno para o Open Finance.
-
-## Montar o seu
-
-1. Crie um projeto no [Supabase](https://supabase.com) (plano gratuito).
-2. No *SQL Editor*, rode `supabase/schema.sql` depois de trocar os dois e-mails de exemplo pelos reais. Eles ficam só no banco; não os coloque em arquivos do repositório.
-3. Em *Authentication → Users*, crie os dois usuários com e-mail e senha (marque *Auto Confirm User*).
-4. Para aceitar cadastros de outras pessoas, rode também `supabase/contas_proprias.sql` e deixe *Allow new users to sign up* ligado. Para uso só do casal, desligue essa opção e não rode esse arquivo.
-5. Coloque a URL e a chave *publishable* do projeto em `config.js`.
-6. Publique a pasta como site estático (por exemplo, Cloudflare Pages ligado ao repositório, sem comando de build e com a raiz como saída).
-
-### Open Finance (opcional)
-
-1. Crie a conta em [dashboard.pluggy.ai](https://dashboard.pluggy.ai) (há um período de teste), adicione o conector **MeuPluggy** e crie uma aplicação para obter `client_id` e `client_secret`.
-2. No Supabase, em *Edge Functions*, crie a função `pluggy` com o código de `supabase/functions/pluggy/index.ts`.
-3. Em *Edge Functions → Secrets*, defina `PLUGGY_CLIENT_ID` e `PLUGGY_CLIENT_SECRET`. Esses valores ficam só no Supabase.
-
-> Só a conta corrente é importada (últimos 45 dias); cartões de crédito ainda não. Confira os termos e preços da Pluggy depois do período de teste.
-
-## Estrutura
-
-```
-index.html   a página
-app.js       toda a lógica do app
-styles.css   estilos e tema escuro
-config.js    URL e chave publishable do Supabase
-manifest.json, logo-*.png   instalação como app (PWA)
-vendor/      biblioteca do Supabase
-supabase/    esquemas do banco (casal e contas próprias) e função do Open Finance
-```
 
 ---
 
